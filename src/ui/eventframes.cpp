@@ -454,17 +454,33 @@ void ObjectFrame::connectSignals(MainWindow *window) {
             return;
         }
         // No trainerbattle in this object's script yet: create the trainer and its script.
+        // The dialog runs its own event loop, during which this frame can be repopulated and this slot disconnected
+        // (destroying the lambda's captures), so copy what's needed onto the stack and re-check the frame afterwards.
+        QPointer<ObjectFrame> self(this);
+        QPointer<MainWindow> mainWindow(window);
+        ObjectEvent *object = this->object;
         QString trainerId, scriptLabel;
         int sight = 0;
-        if (!window->runNewTrainerDialog(this->object->getMap(), this->object->getGfx(),
-                                         this->object->getSightRadiusBerryTreeID().toInt(),
-                                         &trainerId, &scriptLabel, &sight, window))
+        if (!mainWindow->runNewTrainerDialog(object->getMap(), object->getGfx(),
+                                             object->getSightRadiusBerryTreeID().toInt(),
+                                             &trainerId, &scriptLabel, &sight, mainWindow))
             return;
-        if (!scriptLabel.isEmpty())
-            this->combo_script->setTextItem(scriptLabel); // Updates the object and the trainer row
-        if (sight > 0)
-            this->combo_radius_treeid->setTextItem(QString::number(sight));
-        window->openTrainerPartyEditor(trainerId);
+        if (!mainWindow)
+            return;
+        if (self && self->object == object) {
+            if (!scriptLabel.isEmpty())
+                self->combo_script->setTextItem(scriptLabel); // Updates the object and the trainer row
+            if (self && sight > 0)
+                self->combo_radius_treeid->setTextItem(QString::number(sight));
+        } else {
+            // The frame is gone; update the object directly.
+            if (!scriptLabel.isEmpty())
+                object->setScript(scriptLabel);
+            if (sight > 0)
+                object->setSightRadiusBerryTreeID(QString::number(sight));
+            object->modify();
+        }
+        mainWindow->openTrainerPartyEditor(trainerId);
     });
 
     // sight berry
