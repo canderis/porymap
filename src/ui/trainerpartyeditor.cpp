@@ -52,10 +52,13 @@ protected:
         option->decorationSize = this->iconSize;
         if (!pixmap.isNull()) {
             option->icon = QIcon(pixmap);
-            option->features |= QStyleOptionViewItem::HasDecoration;
         } else {
-            option->icon = QIcon();
+            // Blank icon so the text lines up with rows that have one
+            QPixmap blank(this->iconSize);
+            blank.fill(Qt::transparent);
+            option->icon = QIcon(blank);
         }
+        option->features |= QStyleOptionViewItem::HasDecoration;
     }
 
 private:

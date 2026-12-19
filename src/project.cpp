@@ -3926,9 +3926,12 @@ QHash<QString, QString> Project::readTrainerPicPaths() const {
     if (!QFileInfo::exists(filepath))
         return paths;
 
-    static const QRegularExpression incbinRe("(gTrainerFrontPic_\\w+)\\s*\\[\\s*\\]\\s*=\\s*INC\\w*\\(\\s*\"([^\"]+)\"");
+    static const QRegularExpression incbinRe("(gTrainer(?:Front|Back)Pic_\\w+)\\s*\\[\\s*\\]\\s*=\\s*INC\\w*\\(\\s*\"([^\"]+)\"");
     static const QRegularExpression picRe("\\[\\s*(TRAINER_PIC_\\w+)\\s*\\]");
-    static const QRegularExpression symbolRe("\\b(gTrainerFrontPic_\\w+)");
+    static const QRegularExpression frontRe("\\b(gTrainerFrontPic_\\w+)");
+    static const QRegularExpression backRe("\\b(gTrainerBackPic_\\w+)");
+    // Some pics (e.g. FRLG's TRAINER_PIC_OLD_MAN) only have a back sprite; use it when there's no front sprite.
+    QHash<QString, QString> backPaths;
 
     QHash<QString, QString> symbolToPath;
     QString currentPic;
@@ -3948,11 +3951,19 @@ QHash<QString, QString> Project::readTrainerPicPaths() const {
         auto pic = picRe.match(line);
         if (pic.hasMatch())
             currentPic = pic.captured(1);
-        if (!currentPic.isEmpty() && !paths.contains(currentPic)) {
-            auto symbol = symbolRe.match(line, pic.hasMatch() ? pic.capturedEnd() : 0);
-            if (symbol.hasMatch() && symbolToPath.contains(symbol.captured(1)))
-                paths.insert(currentPic, symbolToPath.value(symbol.captured(1)));
-        }
+        if (currentPic.isEmpty())
+            continue;
+        const int from = pic.hasMatch() ? pic.capturedEnd() : 0;
+        auto front = frontRe.match(line, from);
+        if (front.hasMatch() && !paths.contains(currentPic) && symbolToPath.contains(front.captured(1)))
+            paths.insert(currentPic, symbolToPath.value(front.captured(1)));
+        auto back = backRe.match(line, from);
+        if (back.hasMatch() && !backPaths.contains(currentPic) && symbolToPath.contains(back.captured(1)))
+            backPaths.insert(currentPic, symbolToPath.value(back.captured(1)));
+    }
+    for (auto it = backPaths.constBegin(); it != backPaths.constEnd(); it++) {
+        if (!paths.contains(it.key()))
+            paths.insert(it.key(), it.value());
     }
     return paths;
 }
@@ -3968,6 +3979,9 @@ QPixmap Project::getTrainerPic(const QString &trainerPic) {
         return QPixmap();
     if (img.colorCount() > 0)
         img.setColor(0, qRgba(0, 0, 0, 0)); // Index 0 is the transparent colour
+    // Back sprites are several animation frames stacked vertically; show the first.
+    if (img.height() > img.width())
+        img = img.copy(0, 0, img.width(), img.width());
     pixmap = QPixmap::fromImage(img);
     QPixmapCache::insert(key, pixmap);
     return pixmap;
