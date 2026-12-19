@@ -4118,3 +4118,255 @@ QPixmap Project::getItemIcon(const QString &item) {
     QPixmapCache::insert(key, pixmap);
     return pixmap;
 }
+
+/*
+ * Adding trainers
+ */
+
+namespace {
+struct DefineLine {
+    int line;
+    QString name;
+    QString value;
+};
+
+QStringList readLines(const QString &filepath, QString *newline = nullptr, bool *trailingNewline = nullptr) {
+    QFile file(filepath);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    QString text = QString::fromUtf8(file.readAll());
+    if (newline) *newline = text.contains("\r\n") ? "\r\n" : "\n";
+    if (trailingNewline) *trailingNewline = text.endsWith('\n');
+    text.replace("\r\n", "\n");
+    QStringList lines = text.split('\n');
+    if (text.endsWith('\n'))
+        lines.removeLast();
+    return lines;
+}
+
+bool writeLines(const QString &filepath, const QStringList &lines, const QString &newline, bool trailingNewline, QString *error) {
+    QFile file(filepath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        if (error) *error = QString("Couldn't write '%1': %2").arg(filepath).arg(file.errorString());
+        return false;
+    }
+    QString text = lines.join(newline);
+    if (trailingNewline) text += newline;
+    file.write(text.toUtf8());
+    return true;
+}
+
+QList<DefineLine> readDefineLines(const QStringList &lines) {
+    static const QRegularExpression re("^\\s*#\\s*define\\s+(\\w+)\\s+(\\S.*?)\\s*(?://.*|/\\*.*)?$");
+    QList<DefineLine> defines;
+    for (int i = 0; i < lines.length(); i++) {
+        auto match = re.match(lines.at(i));
+        if (match.hasMatch())
+            defines.append({i, match.captured(1), match.captured(2)});
+    }
+    return defines;
+}
+} // namespace
+
+bool Project::isConstantDefined(const QString &name) const {
+    const QString constantsDir = QFileInfo(QDir::cleanPath(this->root + "/" + projectConfig.getFilePath(ProjectFilePath::constants_trainers))).dir().path();
+    const QRegularExpression re(QString("^\\s*#\\s*define\\s+%1\\b").arg(QRegularExpression::escape(name)), QRegularExpression::MultilineOption);
+    for (const QString &fileName : QDir(constantsDir).entryList({"*.h"}, QDir::Files)) {
+        QFile file(QDir(constantsDir).filePath(fileName));
+        if (file.open(QIODevice::ReadOnly) && re.match(QString::fromUtf8(file.readAll())).hasMatch())
+            return true;
+    }
+    return false;
+}
+
+// Trainer IDs are #defined in order (e.g. include/constants/opponents.h), followed by a count:
+//   #define TRAINER_ROUTE_JONAH  880
+//   #define TRAINERS_COUNT_EMERALD 881
+// A new trainer takes the next number and raises the count, as long as it stays below MAX_TRAINERS_COUNT.
+Project::NewTrainerId Project::planNewTrainerId(const QString &partyFilepath) const {
+    NewTrainerId plan;
+    TrainerPartyFile partyFile;
+    if (!partyFile.load(partyFilepath, &plan.error))
+        return plan;
+    const QStringList partyIdList = partyFile.trainerIds();
+    const QSet<QString> partyIds(partyIdList.begin(), partyIdList.end());
+
+    // Find the constants file that defines this .party file's trainers.
+    const QString constantsDir = QFileInfo(QDir::cleanPath(this->root + "/" + projectConfig.getFilePath(ProjectFilePath::constants_trainers))).dir().path();
+    int bestCount = 0;
+    QList<DefineLine> bestDefines;
+    for (const QString &fileName : QDir(constantsDir).entryList({"*.h"}, QDir::Files, QDir::Name)) {
+        const QString path = QDir(constantsDir).filePath(fileName);
+        QList<DefineLine> defines = readDefineLines(readLines(path));
+        int count = 0;
+        for (const DefineLine &define : defines)
+            if (partyIds.contains(define.name)) count++;
+        if (count > bestCount) {
+            bestCount = count;
+            bestDefines = defines;
+            plan.constantsFilepath = path;
+        }
+    }
+    if (plan.constantsFilepath.isEmpty()) {
+        plan.error = QString("Couldn't find where the trainer IDs in '%1' are #defined.").arg(QFileInfo(partyFilepath).fileName());
+        return plan;
+    }
+
+    int highest = -1;
+    for (const DefineLine &define : bestDefines) {
+        if (!partyIds.contains(define.name)) continue;
+        bool ok;
+        int value = define.value.toInt(&ok, 0);
+        if (ok && value > highest) {
+            highest = value;
+            plan.afterTrainerId = define.name;
+        }
+    }
+    if (highest < 0) {
+        plan.error = QString("Couldn't read the trainer ID numbers in '%1'.").arg(QDir(this->root).relativeFilePath(plan.constantsFilepath));
+        return plan;
+    }
+    plan.value = highest + 1;
+
+    // The count is the define equal to (highest + 1), e.g. TRAINERS_COUNT_EMERALD. Its limit is the matching MAX_ define.
+    int maxCount = -1;
+    for (const DefineLine &define : bestDefines) {
+        bool ok;
+        int value = define.value.toInt(&ok, 0);
+        if (!ok || !define.name.contains("TRAINERS_COUNT")) continue;
+        if (define.name.startsWith("MAX_")) {
+            if (maxCount < 0 || define.name == "MAX_" + plan.countDefine) maxCount = value;
+        } else if (value == plan.value) {
+            plan.countDefine = define.name;
+        }
+    }
+    for (const DefineLine &define : bestDefines) {
+        if (!plan.countDefine.isEmpty() && define.name == "MAX_" + plan.countDefine)
+            maxCount = define.value.toInt(nullptr, 0);
+    }
+    if (maxCount >= 0 && plan.value + 1 > maxCount) {
+        plan.error = QString("There are no free trainer IDs: %1 would go past the limit of %2 trainers. "
+                             "Raising the MAX_ trainer count shifts the save file's flags, so it has to be done by hand.")
+                     .arg(plan.value).arg(maxCount);
+    }
+    return plan;
+}
+
+bool Project::addTrainer(const QString &partyFilepath, const Trainer &trainer, QString *error) {
+    static const QRegularExpression validId("^TRAINER_[A-Z0-9_]+$");
+    if (!validId.match(trainer.id).hasMatch()) {
+        if (error) *error = QString("'%1' isn't a valid trainer ID. Use capital letters, numbers and underscores, starting with TRAINER_.").arg(trainer.id);
+        return false;
+    }
+    if (isConstantDefined(trainer.id)) {
+        if (error) *error = QString("%1 is already defined.").arg(trainer.id);
+        return false;
+    }
+    NewTrainerId plan = planNewTrainerId(partyFilepath);
+    if (!plan.error.isEmpty()) {
+        if (error) *error = plan.error;
+        return false;
+    }
+    TrainerPartyFile partyFile;
+    if (!partyFile.load(partyFilepath, error))
+        return false;
+    if (!partyFile.insertTrainer(trainer, plan.afterTrainerId)) {
+        if (error) *error = QString("%1 is already in '%2'.").arg(trainer.id).arg(QFileInfo(partyFilepath).fileName());
+        return false;
+    }
+
+    // Constants: insert the #define after the highest trainer ID, lined up with it, and raise the count.
+    QString newline;
+    bool trailingNewline;
+    QStringList lines = readLines(plan.constantsFilepath, &newline, &trailingNewline);
+    QList<DefineLine> defines = readDefineLines(lines);
+    int afterLine = -1;
+    for (const DefineLine &define : defines) {
+        if (define.name == plan.afterTrainerId) afterLine = define.line;
+        if (!plan.countDefine.isEmpty() && define.name == plan.countDefine) {
+            QString &line = lines[define.line];
+            const int valueStart = line.indexOf(define.value, line.indexOf(define.name) + define.name.length());
+            line.replace(valueStart, define.value.length(), QString::number(plan.value + 1));
+        }
+    }
+    QString defineLine = QString("#define %1 %2").arg(trainer.id).arg(plan.value);
+    if (afterLine >= 0) {
+        const QString &previous = lines.at(afterLine);
+        static const QRegularExpression valueColumn("^(\\s*#\\s*define\\s+\\w+\\s+)");
+        auto match = valueColumn.match(previous);
+        if (match.hasMatch()) {
+            QString prefix = QString("#define %1 ").arg(trainer.id);
+            while (prefix.length() < match.capturedLength(1)) prefix += ' ';
+            defineLine = prefix + QString::number(plan.value);
+        }
+    }
+    lines.insert(afterLine >= 0 ? afterLine + 1 : lines.length(), defineLine);
+
+    ignoreWatchedFileTemporarily(plan.constantsFilepath);
+    if (!writeLines(plan.constantsFilepath, lines, newline, trailingNewline, error))
+        return false;
+    ignoreWatchedFileTemporarily(partyFile.filepath());
+    if (!partyFile.save(error))
+        return false;
+    logInfo(QString("Added %1 (%2) to '%3' and '%4'").arg(trainer.id).arg(plan.value)
+            .arg(QDir(this->root).relativeFilePath(plan.constantsFilepath))
+            .arg(QDir(this->root).relativeFilePath(partyFilepath)));
+    return true;
+}
+
+bool Project::addTrainerBattleScript(Map *map, const QString &label, const QString &trainerId,
+                                     const QString &introText, const QString &defeatText, const QString &afterText, QString *error) {
+    if (!map) {
+        if (error) *error = "No map is open.";
+        return false;
+    }
+    const QString path = map->getScriptsFilepath();
+    QString newline = "\n";
+    bool trailingNewline = true;
+    QStringList lines;
+    if (QFileInfo::exists(path)) {
+        lines = readLines(path, &newline, &trailingNewline);
+        const QRegularExpression labelRe(QString("^\\s*(?:script\\s+|text\\s+)?%1\\b").arg(QRegularExpression::escape(label)), QRegularExpression::MultilineOption);
+        if (labelRe.match(lines.join("\n")).hasMatch()) {
+            if (error) *error = QString("The script '%1' already exists.").arg(label);
+            return false;
+        }
+    }
+    auto escape = [](QString text) { return text.replace("\"", "\\\""); };
+    while (!lines.isEmpty() && lines.last().trimmed().isEmpty())
+        lines.removeLast();
+    if (!lines.isEmpty())
+        lines.append(QString());
+
+    if (path.endsWith(".pory")) {
+        lines << QString("script %1 {").arg(label)
+              << QString("    trainerbattle_single(%1, %2_Intro, %2_Defeat)").arg(trainerId).arg(label)
+              << QString("    msgbox(%1_PostBattle, MSGBOX_AUTOCLOSE)").arg(label)
+              << "    end"
+              << "}"
+              << QString()
+              << QString("text %1_Intro {").arg(label) << QString("    \"%1\"").arg(escape(introText)) << "}"
+              << QString()
+              << QString("text %1_Defeat {").arg(label) << QString("    \"%1\"").arg(escape(defeatText)) << "}"
+              << QString()
+              << QString("text %1_PostBattle {").arg(label) << QString("    \"%1\"").arg(escape(afterText)) << "}";
+    } else {
+        lines << QString("%1::").arg(label)
+              << QString("\ttrainerbattle_single %1, %2_Intro, %2_Defeat").arg(trainerId).arg(label)
+              << QString("\tmsgbox %1_PostBattle, MSGBOX_AUTOCLOSE").arg(label)
+              << "\tend"
+              << QString()
+              << QString("%1_Intro::").arg(label) << QString("\t.string \"%1$\"").arg(escape(introText))
+              << QString()
+              << QString("%1_Defeat::").arg(label) << QString("\t.string \"%1$\"").arg(escape(defeatText))
+              << QString()
+              << QString("%1_PostBattle::").arg(label) << QString("\t.string \"%1$\"").arg(escape(afterText));
+    }
+
+    ignoreWatchedFileTemporarily(path);
+    if (!writeLines(path, lines, newline, true, error))
+        return false;
+    map->invalidateScripts();
+    logInfo(QString("Added trainer battle script '%1' for %2 to '%3'").arg(label).arg(trainerId).arg(QDir(this->root).relativeFilePath(path)));
+    return true;
+}

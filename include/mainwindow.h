@@ -61,6 +61,10 @@ public:
 
     void initialize();
     void openTrainerPartyEditor(const QString &trainerId);
+    // Shows the New Trainer dialog. With a map, it also creates a battle script for an object on it.
+    // Returns false if cancelled. The party editor (if open) is refreshed to include the new trainer.
+    bool runNewTrainerDialog(Map *map, const QString &objectGfx, int currentSight,
+                             QString *trainerId, QString *scriptLabel, int *sightRange, QWidget *parent = nullptr);
 
     Q_INVOKABLE void setPrimaryTileset(const QString &tileset);
     Q_INVOKABLE void setSecondaryTileset(const QString &tileset);

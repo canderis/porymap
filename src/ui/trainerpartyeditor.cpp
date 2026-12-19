@@ -44,10 +44,37 @@ TrainerPartyEditor::TrainerPartyEditor(Project *project, const QString &trainerI
     loadFiles();
     buildUi();
 
+    if (!trainerId.isEmpty()) {
+        setTrainer(trainerId);
+    } else {
+        // Start on the first real trainer rather than a placeholder like TRAINER_NONE
+        for (const TrainerPartyFile &file : this->files) {
+            for (const QString &id : file.trainerIds()) {
+                if (!isPlaceholderTrainer(id)) {
+                    setTrainer(id);
+                    return;
+                }
+            }
+        }
+    }
+}
+
+void TrainerPartyEditor::reloadFiles(const QString &trainerId) {
+    loadFiles();
+    QStringList ids;
+    for (const TrainerPartyFile &file : this->files)
+        ids.append(file.trainerIds());
+    const bool wasLoading = this->loading;
+    this->loading = true;
+    this->combo_trainer->clear();
+    this->combo_trainer->addItems(ids);
+    this->loading = wasLoading;
+
+    // The old file contents are gone, so load the trainer even if it's the one already shown.
+    this->original = Trainer();
+    this->currentFileIndex = -1;
     if (!trainerId.isEmpty())
         setTrainer(trainerId);
-    else if (!this->combo_trainer->currentText().isEmpty())
-        setTrainer(this->combo_trainer->currentText());
 }
 
 
@@ -147,18 +174,33 @@ void TrainerPartyEditor::buildUi() {
     });
     this->label_file = new QLabel(this);
     this->label_file->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    auto button_new = new QPushButton("New Trainer...", this);
+    button_new->setToolTip(Util::toHtmlParagraph("Add a new trainer: gives it its own trainer ID and an empty team in the .party file."));
+    connect(button_new, &QPushButton::clicked, this, &TrainerPartyEditor::newTrainerRequested);
     pickerLayout->addWidget(new QLabel("Trainer", this));
     pickerLayout->addWidget(this->combo_trainer);
+    pickerLayout->addWidget(button_new);
     pickerLayout->addWidget(this->label_file, 1);
     mainLayout->addLayout(pickerLayout);
+
+    this->label_readonly = new QLabel(this);
+    this->label_readonly->setWordWrap(true);
+    this->label_readonly->setStyleSheet("QLabel { background-color: rgba(255, 170, 0, 60); padding: 6px; border-radius: 4px; }");
+    this->label_readonly->setText(QString("<b>TRAINER_NONE</b> is the \"no trainer\" placeholder (ID 0). It can't be battled, so it can't be "
+                                          "given a team. To add a trainer, use <b>New Trainer...</b>, or <b>Set Up Trainer...</b> "
+                                          "on an object in the Events tab."));
+    this->label_readonly->setVisible(false);
+    mainLayout->addWidget(this->label_readonly);
 
     if (this->files.isEmpty()) {
         mainLayout->addWidget(new QLabel("No trainer party (.party) files were found. Check the 'data_trainer_parties' path in the project settings.", this));
     }
 
     auto contentLayout = new QHBoxLayout();
-    contentLayout->addWidget(buildTrainerPanel());
-    contentLayout->addWidget(buildPartyPanel(), 1);
+    this->panel_trainer = buildTrainerPanel();
+    this->panel_party = buildPartyPanel();
+    contentLayout->addWidget(this->panel_trainer);
+    contentLayout->addWidget(this->panel_party, 1);
     mainLayout->addLayout(contentLayout, 1);
 
     // Bottom buttons
@@ -439,6 +481,12 @@ void TrainerPartyEditor::loadTrainerUi() {
     QString relativePath = QDir(this->project->root).relativeFilePath(file.filepath());
     this->label_file->setText(QString("%1, line %2").arg(relativePath).arg(file.lineNumber(t.id)));
     setWindowTitle(QString("Trainer Party Editor - %1").arg(t.id));
+
+    const bool readOnly = isPlaceholderTrainer(t.id);
+    this->label_readonly->setVisible(readOnly);
+    this->panel_trainer->setEnabled(!readOnly);
+    this->panel_party->setEnabled(!readOnly);
+    this->button_save->setEnabled(!readOnly);
 
     this->edit_name->setText(t.headerValue("Name"));
     this->combo_class->setTextItem(normalize(t.headerValue("Class"), "TRAINER_CLASS_", data.trainerClasses));
@@ -725,7 +773,7 @@ Trainer TrainerPartyEditor::buildTrainer() {
 }
 
 bool TrainerPartyEditor::hasUnsavedChanges() {
-    if (this->currentFileIndex < 0)
+    if (this->currentFileIndex < 0 || isPlaceholderTrainer(this->original.id))
         return false;
     return !buildTrainer().sameContent(this->original);
 }
@@ -747,6 +795,8 @@ bool TrainerPartyEditor::maybeSave() {
 bool TrainerPartyEditor::save() {
     if (this->currentFileIndex < 0 || !this->project)
         return false;
+    if (isPlaceholderTrainer(this->original.id))
+        return true; // Read-only
 
     Trainer t = buildTrainer();
     if (t.party.isEmpty() || t.party.length() > MaxPartySize) {

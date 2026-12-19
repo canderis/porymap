@@ -338,6 +338,29 @@ bool TrainerPartyFile::setTrainer(const Trainer &trainer) {
     return true;
 }
 
+bool TrainerPartyFile::insertTrainer(const Trainer &trainer, const QString &afterTrainerId) {
+    if (trainer.id.isEmpty() || m_blocks.contains(trainer.id))
+        return false;
+
+    int insertAt = int(m_lines.length());
+    if (m_blocks.contains(afterTrainerId))
+        insertAt = m_blocks.value(afterTrainerId).second;
+
+    // Blocks keep their trailing blank lines, so the new block goes after them. Make sure there's one blank
+    // line before it, and one after it if another block follows.
+    QStringList newLines;
+    if (insertAt > 0 && !isBlank(m_lines.at(insertAt - 1)))
+        newLines.append(QString());
+    newLines.append(serializeLines(trainer, false, insertAt < m_lines.length() ? 1 : 0));
+
+    QStringList result = m_lines.mid(0, insertAt);
+    result.append(newLines);
+    result.append(m_lines.mid(insertAt));
+    m_lines = result;
+    index();
+    return true;
+}
+
 QString TrainerPartyFile::text() const {
     QString text = m_lines.join(m_newline);
     if (m_trailingNewline)

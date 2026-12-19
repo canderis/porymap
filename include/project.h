@@ -192,6 +192,22 @@ public:
     QHash<QString, QString> readTrainerPicPaths() const;
     QPixmap getTrainerPic(const QString &trainerPic);
     QPixmap getItemIcon(const QString &item);
+
+    // Adding trainers
+    struct NewTrainerId {
+        QString constantsFilepath; // File the new #define goes in
+        int value = -1;            // The new trainer's number
+        QString afterTrainerId;    // Existing trainer with the highest number; the new one goes after it
+        QString countDefine;       // e.g. TRAINERS_COUNT, raised by 1 (empty if none was found)
+        QString error;             // Set if a trainer can't be added
+    };
+    NewTrainerId planNewTrainerId(const QString &partyFilepath) const;
+    bool isConstantDefined(const QString &name) const;
+    // Adds "#define <trainer.id> <n>" to the constants, raises the trainer count, and adds the trainer's block to the .party file.
+    bool addTrainer(const QString &partyFilepath, const Trainer &trainer, QString *error);
+    // Appends a trainerbattle_single script (with its texts) to the map's scripts file.
+    bool addTrainerBattleScript(Map *map, const QString &label, const QString &trainerId,
+                                const QString &introText, const QString &defeatText, const QString &afterText, QString *error);
     QString findTrainerIdForScript(const Map *map, const QString &scriptLabel);
 
     bool addNewMapsec(const QString &idName, const QString &displayName = QString());

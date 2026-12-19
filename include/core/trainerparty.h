@@ -77,6 +77,8 @@ public:
     Trainer trainer(const QString &trainerId) const;
     // Replaces the trainer's block in memory. Returns true if anything changed.
     bool setTrainer(const Trainer &trainer);
+    // Adds a new trainer block after the given trainer's block (or at the end of the file). Returns false if the id exists.
+    bool insertTrainer(const Trainer &trainer, const QString &afterTrainerId = QString());
 
     QString serialize(const Trainer &trainer, bool reuseSourceText = true) const;
     QString text() const;

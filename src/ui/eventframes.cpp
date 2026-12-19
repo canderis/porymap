@@ -449,7 +449,22 @@ void ObjectFrame::connectSignals(MainWindow *window) {
     this->button_edit_team->disconnect();
     connect(this->button_edit_team, &QPushButton::clicked, [this, window]() {
         updateTrainerRow();
-        window->openTrainerPartyEditor(this->detectedTrainerId);
+        if (!this->detectedTrainerId.isEmpty()) {
+            window->openTrainerPartyEditor(this->detectedTrainerId);
+            return;
+        }
+        // No trainerbattle in this object's script yet: create the trainer and its script.
+        QString trainerId, scriptLabel;
+        int sight = 0;
+        if (!window->runNewTrainerDialog(this->object->getMap(), this->object->getGfx(),
+                                         this->object->getSightRadiusBerryTreeID().toInt(),
+                                         &trainerId, &scriptLabel, &sight, window))
+            return;
+        if (!scriptLabel.isEmpty())
+            this->combo_script->setTextItem(scriptLabel); // Updates the object and the trainer row
+        if (sight > 0)
+            this->combo_radius_treeid->setTextItem(QString::number(sight));
+        window->openTrainerPartyEditor(trainerId);
     });
 
     // sight berry
@@ -508,10 +523,12 @@ void ObjectFrame::updateTrainerRow() {
     this->detectedTrainerId = this->project ? this->project->findTrainerIdForScript(map, this->object->getScript()) : QString();
     if (this->detectedTrainerId.isEmpty()) {
         this->label_trainer_id->setText("<i>Not found in script</i>");
-        this->button_edit_team->setText("Choose Trainer...");
+        this->button_edit_team->setText("Set Up Trainer...");
+        this->button_edit_team->setToolTip(Util::toHtmlParagraph("This object's script has no trainer battle. Create a trainer and a battle script for it."));
     } else {
         this->label_trainer_id->setText(this->detectedTrainerId);
         this->button_edit_team->setText("Edit Team...");
+        this->button_edit_team->setToolTip(Util::toHtmlParagraph("Edit this trainer's settings and Pokémon team."));
     }
 }
 

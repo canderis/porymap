@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "newtrainerdialog.h"
 #include "ui_mainwindow.h"
 #include "project.h"
 #include "log.h"
@@ -3196,10 +3197,34 @@ void MainWindow::openTrainerPartyEditor(const QString &trainerId) {
         return;
     if (!this->trainerPartyEditor) {
         this->trainerPartyEditor = new TrainerPartyEditor(this->editor->project, trainerId, this);
+        connect(this->trainerPartyEditor, &TrainerPartyEditor::newTrainerRequested, this, [this] {
+            QString id;
+            if (runNewTrainerDialog(nullptr, QString(), 0, &id, nullptr, nullptr, this->trainerPartyEditor))
+                openTrainerPartyEditor(id);
+        });
     } else if (!trainerId.isEmpty()) {
         this->trainerPartyEditor->setTrainer(trainerId);
     }
     Util::show(this->trainerPartyEditor);
+}
+
+bool MainWindow::runNewTrainerDialog(Map *map, const QString &objectGfx, int currentSight,
+                                     QString *trainerId, QString *scriptLabel, int *sightRange, QWidget *parent) {
+    if (!this->editor || !this->editor->project)
+        return false;
+    // The editor's current trainer may have unsaved edits, and its file is about to change.
+    if (this->trainerPartyEditor && !this->trainerPartyEditor->maybeSave())
+        return false;
+
+    NewTrainerDialog dialog(this->editor->project, map, objectGfx, currentSight, parent ? parent : this);
+    if (dialog.exec() != QDialog::Accepted)
+        return false;
+    if (trainerId) *trainerId = dialog.trainerId();
+    if (scriptLabel) *scriptLabel = dialog.scriptLabel();
+    if (sightRange) *sightRange = dialog.sightRange();
+    if (this->trainerPartyEditor)
+        this->trainerPartyEditor->reloadFiles(dialog.trainerId());
+    return true;
 }
 
 void MainWindow::on_actionRegion_Map_Editor_triggered() {

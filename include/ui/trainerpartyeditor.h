@@ -28,6 +28,15 @@ public:
     explicit TrainerPartyEditor(Project *project, const QString &trainerId, QWidget *parent = nullptr);
 
     bool setTrainer(const QString &trainerId); // Returns false if the user cancelled because of unsaved changes
+    bool maybeSave(); // Returns false if the user cancelled
+    // Re-reads the .party files (e.g. after a trainer was added) and shows the given trainer.
+    void reloadFiles(const QString &trainerId);
+
+    // Placeholder trainer IDs that mean "no trainer" and must not be given a team.
+    static bool isPlaceholderTrainer(const QString &trainerId) { return trainerId == "TRAINER_NONE"; }
+
+signals:
+    void newTrainerRequested();
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -50,6 +59,9 @@ private:
     NoScrollComboBox *combo_trainer;
     QLabel *label_file;
     QLabel *label_pic_preview;
+    QLabel *label_readonly;
+    QWidget *panel_trainer = nullptr;
+    QWidget *panel_party = nullptr;
     QLineEdit *edit_name;
     NoScrollComboBox *combo_class;
     NoScrollComboBox *combo_pic;
@@ -94,7 +106,6 @@ private:
     void commitMonUi();
     Trainer buildTrainer();
     bool hasUnsavedChanges();
-    bool maybeSave(); // Returns false if the user cancelled
     bool save();
     void refreshPartyList();
     void updateButtons();
