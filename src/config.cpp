@@ -193,6 +193,9 @@ const QMap<ProjectFilePath, QPair<QString, QString>> ProjectConfig::defaultPaths
     {ProjectFilePath::constants_abilities,              { "constants_abilities",             "include/constants/abilities.h"}},
     {ProjectFilePath::constants_battle_ai,              { "constants_battle_ai",             "include/constants/battle_ai.h"}},
     {ProjectFilePath::constants_pokeballs,              { "constants_pokeballs",             "include/constants/pokeball.h"}},
+    {ProjectFilePath::data_species_info,                { "data_species_info",               "src/data/pokemon/species_info.h"}},
+    {ProjectFilePath::data_level_up_learnsets,          { "data_level_up_learnsets",         "src/data/pokemon/level_up_learnsets"}},
+    {ProjectFilePath::data_config_folder,               { "data_config_folder",              "include/config/"}},
 };
 
 ProjectIdentifier reverseDefaultIdentifier(QString str) {

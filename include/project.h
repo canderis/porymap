@@ -61,6 +61,10 @@ public:
         QStringList encounterMusic;
         QStringList aiFlags;
         QHash<QString, QString> aiFlagDescriptions; // Flag -> HTML tooltip
+        // Species defaults, for showing what the game uses when a field isn't set.
+        QHash<QString, QStringList> speciesAbilities;                  // SPECIES_X -> {ability 1, ability 2, hidden}
+        QHash<QString, QList<QPair<int, QString>>> speciesLearnsets;   // SPECIES_X -> level-up moves in order
+        int randomAbilityMode = 1; // B_TRAINER_MON_RANDOM_ABILITY: 0 = first ability, 1 = random non-hidden, 2 = any
         QStringList moves;
         QStringList abilities;
         QStringList natures;
@@ -180,6 +184,7 @@ public:
     static QString findTrainerIdInScriptsFile(const QString &scriptsFilepath, const QString &scriptLabel);
     static QHash<QString, QString> readTrainerBattles(const QString &scriptsFilepath);
     QHash<QString, QString> readAiFlagDescriptions() const;
+    void readSpeciesDefaults(TrainerEditorData &data) const;
     QString findTrainerIdForScript(const Map *map, const QString &scriptLabel);
 
     bool addNewMapsec(const QString &idName, const QString &displayName = QString());

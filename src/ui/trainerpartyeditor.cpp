@@ -259,6 +259,7 @@ QWidget *TrainerPartyEditor::buildPartyPanel() {
             return;
         TrainerMon mon;
         mon.level = this->party.isEmpty() ? QString("5") : this->party.last().level;
+        mon.ivs = "0 HP / 0 Atk / 0 Def / 0 SpA / 0 SpD / 0 Spe"; // The game's default is 31, the editor's is 0
         this->party.append(mon);
         refreshPartyList();
         selectMon(this->party.length() - 1);
@@ -294,7 +295,7 @@ QWidget *TrainerPartyEditor::buildPartyPanel() {
     this->combo_species = makeCombo(this->project->speciesNames, false);
     this->edit_nickname = new QLineEdit(this);
     this->edit_nickname->setMaxLength(12);
-    this->combo_mon_gender = makeCombo({"M", "F"});
+    this->combo_mon_gender = makeCombo({"Random", "M", "F"}, false);
     this->combo_mon_gender->setEditable(false);
     this->spin_level = new QSpinBox(this);
     this->spin_level->setRange(1, 100);
@@ -302,6 +303,7 @@ QWidget *TrainerPartyEditor::buildPartyPanel() {
     this->combo_ability = makeCombo(data.abilities);
     this->combo_nature = makeCombo(data.natures);
     this->combo_ball = makeCombo(data.balls);
+    this->combo_ball->lineEdit()->setPlaceholderText("Trainer class default");
     this->check_shiny = new QCheckBox(this);
     form->addRow("Species", this->combo_species);
     form->addRow("Nickname", this->edit_nickname);
@@ -348,9 +350,30 @@ QWidget *TrainerPartyEditor::buildPartyPanel() {
             return;
         commitMonUi();
         refreshPartyList();
+        refreshDefaults(); // Default moves/ability depend on species and level
     };
     connect(this->combo_species, &QComboBox::currentTextChanged, updateListEntry);
     connect(this->spin_level, QOverload<int>::of(&QSpinBox::valueChanged), updateListEntry);
+
+    // Once the user edits a field that was showing the game's default, it becomes a real value.
+    connect(this->combo_ability, &QComboBox::currentTextChanged, [this] {
+        if (this->loading || !this->abilityIsDefault) return;
+        this->abilityIsDefault = false;
+        setDefaultStyle(this->combo_ability, false, QString());
+    });
+    connect(this->combo_nature, &QComboBox::currentTextChanged, [this] {
+        if (this->loading || !this->natureIsDefault) return;
+        this->natureIsDefault = false;
+        setDefaultStyle(this->combo_nature, false, QString());
+    });
+    for (NoScrollComboBox *combo : this->combos_moves) {
+        connect(combo, &QComboBox::currentTextChanged, [this] {
+            if (this->loading || !this->movesAreDefault) return;
+            this->movesAreDefault = false;
+            for (NoScrollComboBox *move : this->combos_moves)
+                setDefaultStyle(move, false, QString());
+        });
+    }
 
     auto scroll = new QScrollArea(this);
     scroll->setWidget(this->widget_mon);
@@ -499,21 +522,37 @@ void TrainerPartyEditor::loadMonUi(int index) {
     this->loading = true;
     this->combo_species->setTextItem(normalize(mon.species, "SPECIES_", this->project->speciesNames));
     this->edit_nickname->setText(mon.nickname);
-    this->combo_mon_gender->setCurrentIndex(qMax(0, this->combo_mon_gender->findText(mon.gender)));
+    this->combo_mon_gender->setCurrentIndex(mon.gender.isEmpty() ? 0 : qMax(0, this->combo_mon_gender->findText(mon.gender)));
     this->spin_level->setValue(mon.level.isEmpty() ? 100 : mon.level.toInt());
     this->combo_item->setTextItem(normalize(mon.item, "ITEM_", this->project->itemNames));
-    this->combo_ability->setTextItem(normalize(mon.ability, "ABILITY_", data.abilities));
-    this->combo_nature->setTextItem(normalize(mon.nature, "NATURE_", data.natures));
+    const QString species = normalize(mon.species, "SPECIES_", this->project->speciesNames);
+    this->abilityIsDefault = mon.ability.isEmpty();
+    if (this->abilityIsDefault)
+        this->combo_ability->setTextItem(speciesAbilities(species).value(0));
+    else
+        this->combo_ability->setTextItem(normalize(mon.ability, "ABILITY_", data.abilities));
+    setDefaultStyle(this->combo_ability, this->abilityIsDefault, defaultAbilityToolTip(species));
+
+    this->natureIsDefault = mon.nature.isEmpty();
+    this->combo_nature->setTextItem(this->natureIsDefault ? QString("NATURE_HARDY") : normalize(mon.nature, "NATURE_", data.natures));
+    setDefaultStyle(this->combo_nature, this->natureIsDefault, "Not set in the file, so the game uses NATURE_HARDY.");
     this->combo_ball->setTextItem(normalize(mon.ball, "BALL_", data.balls));
     this->check_shiny->setChecked(mon.shiny.compare("Yes", Qt::CaseInsensitive) == 0);
-    for (int i = 0; i < NumMoves; i++)
-        this->combos_moves.at(i)->setTextItem(normalize(mon.moves.value(i), "MOVE_", data.moves));
+    this->movesAreDefault = mon.moves.isEmpty();
+    const QStringList moves = this->movesAreDefault ? defaultMoves(species, this->spin_level->value()) : mon.moves;
+    const QString movesToolTip = QString("Not set in the file, so the game gives the last 4 moves learned by level %1. "
+                                         "Changing any move sets all four.").arg(this->spin_level->value());
+    for (int i = 0; i < NumMoves; i++) {
+        this->combos_moves.at(i)->setTextItem(normalize(moves.value(i), "MOVE_", data.moves));
+        setDefaultStyle(this->combos_moves.at(i), this->movesAreDefault, movesToolTip);
+    }
 
     const QMap<QString, int> ivs = TrainerMon::parseStats(mon.ivs);
     const QMap<QString, int> evs = TrainerMon::parseStats(mon.evs);
     const QStringList &stats = TrainerMon::statNames();
     for (int i = 0; i < stats.length(); i++) {
-        this->spins_ivs.at(i)->setValue(ivs.value(stats.at(i), 31));
+        // The editor defaults IVs to 0. (A Pokémon with no IVs line has 31s in game, so it gets 0s written on save.)
+        this->spins_ivs.at(i)->setValue(ivs.value(stats.at(i), mon.ivs.isEmpty() ? 0 : 31));
         this->spins_evs.at(i)->setValue(evs.value(stats.at(i), 0));
     }
     this->loading = false;
@@ -529,15 +568,18 @@ void TrainerPartyEditor::commitMonUi() {
 
     mon.species = keepOriginal(mon.species, this->combo_species->currentText(), "SPECIES_", this->project->speciesNames);
     mon.nickname = this->edit_nickname->text().trimmed();
-    mon.gender = this->combo_mon_gender->currentText();
+    mon.gender = this->combo_mon_gender->currentIndex() <= 0 ? QString() : this->combo_mon_gender->currentText();
 
     const int level = this->spin_level->value();
     if (!(mon.level.isEmpty() && level == 100) && mon.level.toInt() != level)
         mon.level = QString::number(level);
 
     mon.item = keepOriginal(mon.item, this->combo_item->currentText(), "ITEM_", this->project->itemNames);
-    mon.ability = keepOriginal(mon.ability, this->combo_ability->currentText(), "ABILITY_", data.abilities);
-    mon.nature = keepOriginal(mon.nature, this->combo_nature->currentText(), "NATURE_", data.natures);
+    // Fields still showing the game's default stay unset. Clearing a field returns it to the default.
+    if (!this->abilityIsDefault)
+        mon.ability = keepOriginal(mon.ability, this->combo_ability->currentText(), "ABILITY_", data.abilities);
+    if (!this->natureIsDefault)
+        mon.nature = keepOriginal(mon.nature, this->combo_nature->currentText(), "NATURE_", data.natures);
     mon.ball = keepOriginal(mon.ball, this->combo_ball->currentText(), "BALL_", data.balls);
 
     const bool wasShiny = mon.shiny.compare("Yes", Qt::CaseInsensitive) == 0;
@@ -545,7 +587,7 @@ void TrainerPartyEditor::commitMonUi() {
         mon.shiny = this->check_shiny->isChecked() ? "Yes" : (mon.shiny.isEmpty() ? QString() : QString("No"));
 
     QStringList moves;
-    for (int i = 0; i < NumMoves; i++) {
+    for (int i = 0; i < NumMoves && !this->movesAreDefault; i++) {
         const QString chosen = this->combos_moves.at(i)->currentText().trimmed();
         if (!chosen.isEmpty() && chosen != "MOVE_NONE")
             moves.append(keepOriginal(mon.moves.value(i), chosen, "MOVE_", data.moves));
@@ -553,7 +595,8 @@ void TrainerPartyEditor::commitMonUi() {
     // Preserve any moves beyond the 4 shown (unusual, but don't lose them).
     for (int i = NumMoves; i < mon.moves.length(); i++)
         moves.append(mon.moves.at(i));
-    mon.moves = moves;
+    if (!this->movesAreDefault)
+        mon.moves = moves;
 
     // IVs default to 31 and EVs to 0 when not written. Only rewrite the line if the values changed.
     const QStringList &stats = TrainerMon::statNames();
@@ -743,4 +786,107 @@ void TrainerPartyEditor::closeEvent(QCloseEvent *event) {
     } else {
         event->ignore();
     }
+}
+
+
+/*
+ * Game defaults for unset fields
+ */
+
+// Species data, falling back to the base species for forms with no data of their own
+// (e.g. SPECIES_ALCREMIE_GMAX -> SPECIES_ALCREMIE).
+QStringList TrainerPartyEditor::speciesAbilities(const QString &species) const {
+    const auto &data = this->project->trainerEditorData;
+    QString name = species;
+    while (!name.isEmpty()) {
+        auto it = data.speciesAbilities.constFind(name);
+        if (it != data.speciesAbilities.constEnd()) {
+            QStringList abilities;
+            for (const QString &ability : it.value())
+                abilities.append(ability == "ABILITY_NONE" ? QString() : ability);
+            return abilities;
+        }
+        int underscore = name.lastIndexOf('_');
+        if (underscore <= QString("SPECIES").length()) break;
+        name.truncate(underscore);
+    }
+    return QStringList();
+}
+
+QList<QPair<int, QString>> TrainerPartyEditor::speciesLearnset(const QString &species) const {
+    const auto &data = this->project->trainerEditorData;
+    QString name = species;
+    while (!name.isEmpty()) {
+        auto it = data.speciesLearnsets.constFind(name);
+        if (it != data.speciesLearnsets.constEnd())
+            return it.value();
+        int underscore = name.lastIndexOf('_');
+        if (underscore <= QString("SPECIES").length()) break;
+        name.truncate(underscore);
+    }
+    return {};
+}
+
+// Mirrors GiveBoxMonInitialMoveset: the last 4 distinct level-up moves learned at or below the level,
+// skipping level 0 (evolution) moves.
+QStringList TrainerPartyEditor::defaultMoves(const QString &species, int level) const {
+    QStringList moves;
+    for (const auto &entry : speciesLearnset(species)) {
+        if (entry.first > level)
+            break;
+        if (entry.first == 0 || moves.contains(entry.second))
+            continue;
+        if (moves.length() >= NumMoves)
+            moves.removeFirst();
+        moves.append(entry.second);
+    }
+    return moves;
+}
+
+QString TrainerPartyEditor::defaultAbilityToolTip(const QString &species) const {
+    QStringList abilities = speciesAbilities(species);
+    const QString first = abilities.value(0);
+    QStringList normal, all;
+    for (int i = 0; i < abilities.length(); i++) {
+        if (abilities.at(i).isEmpty() || all.contains(abilities.at(i))) continue;
+        all.append(abilities.at(i));
+        if (i < 2) normal.append(abilities.at(i));
+    }
+    switch (this->project->trainerEditorData.randomAbilityMode) {
+    case 0:  return QString("Not set in the file, so the game uses the species' first ability, %1 (B_TRAINER_MON_RANDOM_ABILITY is 0).").arg(first);
+    case 2:  return QString("Not set in the file, so the game picks randomly from: %1 (B_TRAINER_MON_RANDOM_ABILITY is 2).").arg(all.join(", "));
+    default: return QString("Not set in the file, so the game picks randomly from: %1.").arg(normal.join(", "));
+    }
+}
+
+void TrainerPartyEditor::setDefaultStyle(NoScrollComboBox *combo, bool isDefault, const QString &defaultToolTip) {
+    if (combo->lineEdit())
+        combo->lineEdit()->setStyleSheet(isDefault ? "color: gray; font-style: italic;" : QString());
+    combo->setToolTip(isDefault ? Util::toHtmlParagraph(defaultToolTip) : QString());
+}
+
+// Updates fields that are showing defaults after the species or level changes.
+void TrainerPartyEditor::refreshDefaults() {
+    const int index = this->currentMonIndex;
+    if (index < 0 || index >= this->party.length())
+        return;
+    const auto &data = this->project->trainerEditorData;
+    const QString species = normalize(this->party.at(index).species, "SPECIES_", this->project->speciesNames);
+    const bool wasLoading = this->loading;
+    this->loading = true;
+    if (this->abilityIsDefault) {
+        this->combo_ability->setTextItem(speciesAbilities(species).value(0));
+        setDefaultStyle(this->combo_ability, true, defaultAbilityToolTip(species));
+    }
+    if (this->movesAreDefault) {
+        const int level = this->spin_level->value();
+        const QStringList moves = defaultMoves(species, level);
+        const QString toolTip = QString("Not set in the file, so the game gives the last 4 moves learned by level %1. "
+                                        "Changing any move sets all four.").arg(level);
+        for (int i = 0; i < NumMoves; i++) {
+            this->combos_moves.at(i)->setTextItem(normalize(moves.value(i), "MOVE_", data.moves));
+            setDefaultStyle(this->combos_moves.at(i), true, toolTip);
+        }
+    }
+    this->loading = wasLoading;
 }

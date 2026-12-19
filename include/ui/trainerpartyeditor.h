@@ -39,6 +39,11 @@ private:
     QList<TrainerMon> party; // Working copy
     int currentMonIndex = -1;
     bool loading = false;
+    // True while a field shows the game's default because it isn't set in the file.
+    // Defaults are only written to the file once the user changes them.
+    bool abilityIsDefault = false;
+    bool natureIsDefault = false;
+    bool movesAreDefault = false;
 
     // Trainer widgets
     NoScrollComboBox *combo_trainer;
@@ -93,6 +98,12 @@ private:
     void updateButtons();
     void selectMon(int index);
     void openInTextEditor();
+    void refreshDefaults();
+    void setDefaultStyle(NoScrollComboBox *combo, bool isDefault, const QString &defaultToolTip);
+    QStringList speciesAbilities(const QString &species) const;
+    QList<QPair<int, QString>> speciesLearnset(const QString &species) const;
+    QStringList defaultMoves(const QString &species, int level) const;
+    QString defaultAbilityToolTip(const QString &species) const;
 
     static QString normalize(const QString &raw, const QString &prefix, const QStringList &known);
     static QString keepOriginal(const QString &raw, const QString &chosen, const QString &prefix, const QStringList &known);

@@ -302,6 +302,9 @@ enum ProjectFilePath {
     constants_abilities,
     constants_battle_ai,
     constants_pokeballs,
+    data_species_info,
+    data_level_up_learnsets,
+    data_config_folder,
 };
 
 class ProjectConfig: public KeyValueConfigBase

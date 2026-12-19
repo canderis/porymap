@@ -11,6 +11,7 @@
 #include "validator.h"
 #include "orderedjson.h"
 #include "utility.h"
+#include "cconditionals.h"
 
 #include <QDir>
 #include <QJsonArray>
@@ -3634,6 +3635,7 @@ void Project::loadTrainerEditorData(bool force) {
     data.natures = read(ProjectFilePath::constants_pokemon, "\\bNATURE_");
     data.balls = read(ProjectFilePath::constants_pokeballs, "\\bBALL_");
     data.aiFlagDescriptions = readAiFlagDescriptions();
+    readSpeciesDefaults(data);
 
     // Drop count/sentinel constants that aren't real choices.
     static const QRegularExpression sentinel("_(COUNT|NONE_?END|END|START|FIRST|LAST|ALL|MASK|SHIFT|BITS)$|^(MOVE|ABILITY)S_COUNT|^POKEBALL_COUNT$");
@@ -3792,4 +3794,124 @@ QHash<QString, QString> Project::readAiFlagDescriptions() const {
         descriptions.insert(name, Util::toHtmlParagraph(html));
     }
     return descriptions;
+}
+
+// Reads each species' abilities and level-up learnset, evaluating the project's config switches
+// (e.g. P_UPDATED_ABILITIES, P_LVL_UP_LEARNSETS) the same way the game build does.
+void Project::readSpeciesDefaults(TrainerEditorData &data) const {
+    data.speciesAbilities.clear();
+    data.speciesLearnsets.clear();
+
+    CConditionals cc;
+    QDir configDir(QDir::cleanPath(this->root + "/" + projectConfig.getFilePath(ProjectFilePath::data_config_folder)));
+    QStringList configFiles = configDir.entryList({"*.h"}, QDir::Files, QDir::Name);
+    if (configFiles.removeOne("general.h"))
+        configFiles.prepend("general.h"); // Defines GEN_LATEST etc., used by the other config files
+    for (const QString &name : configFiles)
+        cc.addDefinesFromFile(configDir.filePath(name));
+    data.randomAbilityMode = cc.isDefined("B_TRAINER_MON_RANDOM_ABILITY") ? int(cc.value("B_TRAINER_MON_RANDOM_ABILITY")) : 1;
+
+    // Level-up learnsets. pokeemerald-expansion has one file per generation, chosen by P_LVL_UP_LEARNSETS.
+    const QString learnsetsPath = QDir::cleanPath(this->root + "/" + projectConfig.getFilePath(ProjectFilePath::data_level_up_learnsets));
+    QString learnsetFile;
+    if (QFileInfo(learnsetsPath).isDir()) {
+        QDir dir(learnsetsPath);
+        const long long setting = cc.value("P_LVL_UP_LEARNSETS");
+        QString highest;
+        for (int gen = 9; gen >= 1; gen--) {
+            const QString name = QString("gen_%1.h").arg(gen);
+            if (!dir.exists(name))
+                continue;
+            if (highest.isEmpty())
+                highest = dir.filePath(name);
+            const QString genDefine = QString("GEN_%1").arg(gen);
+            if (cc.isDefined("P_LVL_UP_LEARNSETS") && cc.isDefined(genDefine) && setting >= cc.value(genDefine)) {
+                learnsetFile = dir.filePath(name);
+                break;
+            }
+        }
+        if (learnsetFile.isEmpty())
+            learnsetFile = highest;
+    } else if (QFileInfo::exists(learnsetsPath + ".h")) {
+        learnsetFile = learnsetsPath + ".h";
+    } else if (QFileInfo::exists(learnsetsPath)) {
+        learnsetFile = learnsetsPath;
+    }
+
+    QHash<QString, QList<QPair<int, QString>>> learnsets;
+    if (!learnsetFile.isEmpty()) {
+        static const QRegularExpression startRe("\\bLevelUpMove\\s+(\\w+)\\s*\\[");
+        static const QRegularExpression moveRe("LEVEL_UP_MOVE\\s*\\(\\s*(\\d+)\\s*,\\s*(MOVE_\\w+)\\s*\\)");
+        QString current;
+        for (const QString &line : cc.activeLines(learnsetFile)) {
+            auto start = startRe.match(line);
+            if (start.hasMatch()) {
+                current = start.captured(1);
+                learnsets.insert(current, {});
+                continue;
+            }
+            if (current.isEmpty())
+                continue;
+            auto move = moveRe.match(line);
+            if (move.hasMatch())
+                learnsets[current].append(qMakePair(move.captured(1).toInt(), move.captured(2)));
+        }
+    }
+
+    // Species info: abilities and the learnset each species uses.
+    const QString speciesInfoPath = QDir::cleanPath(this->root + "/" + projectConfig.getFilePath(ProjectFilePath::data_species_info));
+    QStringList speciesFiles;
+    if (QFileInfo::exists(speciesInfoPath))
+        speciesFiles.append(speciesInfoPath);
+    QDir speciesDir(speciesInfoPath.endsWith(".h") ? speciesInfoPath.chopped(2) : speciesInfoPath);
+    for (const QString &name : speciesDir.entryList({"*.h"}, QDir::Files, QDir::Name))
+        speciesFiles.append(speciesDir.filePath(name));
+    // pokeemerald keeps a separate table of species -> learnset
+    const QString pointersPath = QFileInfo(speciesInfoPath).dir().filePath("level_up_learnset_pointers.h");
+    if (QFileInfo::exists(pointersPath))
+        speciesFiles.append(pointersPath);
+
+    static const QRegularExpression speciesRe("^\\s*\\[\\s*(SPECIES_\\w+)\\s*\\]\\s*=\\s*(\\w*)");
+    static const QRegularExpression abilitiesRe("\\.abilities\\s*=\\s*\\{([^}]*)\\}");
+    static const QRegularExpression learnsetRe("\\.levelUpLearnset\\s*=\\s*(\\w+)");
+    QHash<QString, QString> speciesToLearnset;
+    for (const QString &path : speciesFiles) {
+        QString current;
+        for (const QString &line : cc.activeLines(path)) {
+            auto speciesMatch = speciesRe.match(line);
+            if (speciesMatch.hasMatch()) {
+                current = speciesMatch.captured(1);
+                // Pointer table entries: [SPECIES_X] = sXLevelUpLearnset,
+                if (learnsets.contains(speciesMatch.captured(2)))
+                    speciesToLearnset.insert(current, speciesMatch.captured(2));
+                continue;
+            }
+            if (current.isEmpty())
+                continue;
+            auto abilities = abilitiesRe.match(line);
+            if (!abilities.hasMatch()) {
+                // e.g. ".abilities = GENGAR_ABILITIES," where the macro is #defined earlier in the file
+                static const QRegularExpression abilitiesMacroRe("\\.abilities\\s*=\\s*(\\w+)");
+                auto macro = abilitiesMacroRe.match(line);
+                if (macro.hasMatch())
+                    abilities = abilitiesRe.match(".abilities = " + cc.expression(macro.captured(1)));
+            }
+            if (abilities.hasMatch()) {
+                QStringList list;
+                for (const QString &ability : abilities.captured(1).split(','))
+                    if (!ability.trimmed().isEmpty()) list.append(ability.trimmed());
+                data.speciesAbilities.insert(current, list);
+            }
+            auto learnset = learnsetRe.match(line);
+            if (learnset.hasMatch())
+                speciesToLearnset.insert(current, learnset.captured(1));
+        }
+    }
+    for (auto it = speciesToLearnset.constBegin(); it != speciesToLearnset.constEnd(); it++) {
+        if (learnsets.contains(it.value()))
+            data.speciesLearnsets.insert(it.key(), learnsets.value(it.value()));
+    }
+    logInfo(QString("Read abilities for %1 species and learnsets for %2 species for the trainer party editor (learnsets from '%3')")
+            .arg(data.speciesAbilities.size()).arg(data.speciesLearnsets.size())
+            .arg(QDir(this->root).relativeFilePath(learnsetFile)));
 }
