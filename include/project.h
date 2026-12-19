@@ -16,6 +16,7 @@
 #include <QStandardItem>
 #include <QVariant>
 #include <QFileSystemWatcher>
+#include "trainerparty.h"
 
 class Project : public QObject
 {
@@ -51,6 +52,21 @@ public:
     QStringList secretBaseIds;
     QStringList bgEventFacingDirections;
     QStringList trainerTypes;
+
+    // Data for the trainer party editor. Read on demand by loadTrainerEditorData().
+    struct TrainerEditorData {
+        bool loaded = false;
+        QStringList trainerClasses;
+        QStringList trainerPics;
+        QStringList encounterMusic;
+        QStringList aiFlags;
+        QStringList moves;
+        QStringList abilities;
+        QStringList natures;
+        QStringList balls;
+    } trainerEditorData;
+    QHash<QString, QString> commonTrainerBattles; // Script label -> trainer, from data/scripts/
+    bool commonTrainerBattlesLoaded = false;
     QStringList globalScriptLabels;
     QMap<uint32_t, QString> encounterTypeToName;
     QMap<uint32_t, QString> terrainTypeToName;
@@ -156,6 +172,13 @@ public:
     bool readSpeciesIconPaths();
     QString getDefaultSpeciesIconPath(const QString &species);
     QPixmap getSpeciesIcon(const QString &species);
+
+    void loadTrainerEditorData(bool force = false);
+    QStringList getTrainerPartyFilepaths() const;
+    bool saveTrainerPartyFile(TrainerPartyFile &file, QString *error = nullptr);
+    static QString findTrainerIdInScriptsFile(const QString &scriptsFilepath, const QString &scriptLabel);
+    static QHash<QString, QString> readTrainerBattles(const QString &scriptsFilepath);
+    QString findTrainerIdForScript(const Map *map, const QString &scriptLabel);
 
     bool addNewMapsec(const QString &idName, const QString &displayName = QString());
     void removeMapsec(const QString &idName);

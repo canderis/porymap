@@ -93,9 +93,15 @@ public:
     NoScrollComboBox *combo_trainer_type;
     NoScrollComboBox *combo_radius_treeid;
     QCheckBox *check_in_connection;
+    QWidget *widget_trainer;
+    QLabel *label_trainer_id;
+    QPushButton *button_edit_team;
 
 private:
     ObjectEvent *object;
+    QString detectedTrainerId;
+
+    void updateTrainerRow();
 };
 
 

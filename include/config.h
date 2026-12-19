@@ -296,6 +296,12 @@ enum ProjectFilePath {
     wild_encounter,
     pokemon_icon_table,
     pokemon_gfx,
+    data_trainer_parties,
+    constants_trainers,
+    constants_moves,
+    constants_abilities,
+    constants_battle_ai,
+    constants_pokeballs,
 };
 
 class ProjectConfig: public KeyValueConfigBase

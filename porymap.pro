@@ -59,6 +59,7 @@ SOURCES += src/core/advancemapparser.cpp \
     src/core/network.cpp \
     src/core/paletteutil.cpp \
     src/core/parseutil.cpp \
+    src/core/trainerparty.cpp \
     src/core/tile.cpp \
     src/core/tileset.cpp \
     src/core/utility.cpp \
@@ -130,6 +131,7 @@ SOURCES += src/core/advancemapparser.cpp \
     src/ui/paletteeditor.cpp \
     src/ui/selectablepixmapitem.cpp \
     src/ui/tileseteditor.cpp \
+    src/ui/trainerpartyeditor.cpp \
     src/ui/tileseteditormetatileselector.cpp \
     src/ui/tileseteditortileselector.cpp \
     src/ui/tilemaptileselector.cpp \
@@ -177,6 +179,7 @@ HEADERS  += include/core/advancemapparser.h \
     include/core/network.h \
     include/core/paletteutil.h \
     include/core/parseutil.h \
+    include/core/trainerparty.h \
     include/core/tile.h \
     include/core/tileset.h \
     include/core/utility.h \
@@ -250,6 +253,7 @@ HEADERS  += include/core/advancemapparser.h \
     include/ui/paletteeditor.h \
     include/ui/selectablepixmapitem.h \
     include/ui/tileseteditor.h \
+    include/ui/trainerpartyeditor.h \
     include/ui/tileseteditormetatileselector.h \
     include/ui/tileseteditortileselector.h \
     include/ui/tilemaptileselector.h \

@@ -3605,3 +3605,130 @@ QSet<QString> Project::getTilesetLayoutIds(const Tileset *primaryTileset, const 
     }
     return layoutIds;
 }
+
+
+/*
+ * Trainer party editor
+ */
+
+void Project::loadTrainerEditorData(bool force) {
+    if (this->trainerEditorData.loaded && !force)
+        return;
+
+    auto read = [this](ProjectFilePath path, const QString &regex) {
+        const QString filename = projectConfig.getFilePath(path);
+        QString error;
+        QStringList names = this->parser.readCDefineNames(filename, {regex}, &error);
+        if (!error.isEmpty())
+            logWarn(QString("Failed to read constants from '%1' for the trainer party editor: %2").arg(filename).arg(error));
+        return names;
+    };
+
+    TrainerEditorData &data = this->trainerEditorData;
+    data.trainerClasses = read(ProjectFilePath::constants_trainers, "\\bTRAINER_CLASS_");
+    data.trainerPics = read(ProjectFilePath::constants_trainers, "\\bTRAINER_PIC_");
+    data.encounterMusic = read(ProjectFilePath::constants_trainers, "\\bTRAINER_ENCOUNTER_MUSIC_");
+    data.aiFlags = read(ProjectFilePath::constants_battle_ai, "\\bAI_FLAG_");
+    data.moves = read(ProjectFilePath::constants_moves, "\\bMOVE_");
+    data.abilities = read(ProjectFilePath::constants_abilities, "\\bABILITY_");
+    data.natures = read(ProjectFilePath::constants_pokemon, "\\bNATURE_");
+    data.balls = read(ProjectFilePath::constants_pokeballs, "\\bBALL_");
+
+    // Drop count/sentinel constants that aren't real choices.
+    static const QRegularExpression sentinel("_(COUNT|NONE_?END|END|START|FIRST|LAST|ALL|MASK|SHIFT|BITS)$|^(MOVE|ABILITY)S_COUNT|^POKEBALL_COUNT$");
+    for (QStringList *list : {&data.trainerClasses, &data.trainerPics, &data.encounterMusic, &data.aiFlags,
+                              &data.moves, &data.abilities, &data.natures, &data.balls}) {
+        list->removeIf([](const QString &name) { return sentinel.match(name).hasMatch(); });
+        list->removeDuplicates();
+    }
+    data.loaded = true;
+}
+
+// The configured trainer party file, followed by any other .party files in the same folder
+// (e.g. trainers_frlg.party).
+QStringList Project::getTrainerPartyFilepaths() const {
+    const QString mainPath = QDir::cleanPath(this->root + "/" + projectConfig.getFilePath(ProjectFilePath::data_trainer_parties));
+    QStringList paths;
+    if (QFileInfo::exists(mainPath))
+        paths.append(mainPath);
+    QDir dir = QFileInfo(mainPath).dir();
+    for (const QString &name : dir.entryList({"*.party"}, QDir::Files, QDir::Name)) {
+        QString path = QDir::cleanPath(dir.absoluteFilePath(name));
+        if (!paths.contains(path))
+            paths.append(path);
+    }
+    return paths;
+}
+
+bool Project::saveTrainerPartyFile(TrainerPartyFile &file, QString *error) {
+    ignoreWatchedFileTemporarily(file.filepath());
+    return file.save(error);
+}
+
+// Maps each script label in the file to the first "trainerbattle* TRAINER_X" in its body.
+// Supports both assembly (Label::) and Poryscript (script Label {) files.
+QHash<QString, QString> Project::readTrainerBattles(const QString &scriptsFilepath) {
+    QHash<QString, QString> battles;
+    QFile file(scriptsFilepath);
+    if (scriptsFilepath.isEmpty() || !file.open(QIODevice::ReadOnly))
+        return battles;
+
+    static const QRegularExpression anyLabel("^\\s*(?:script\\s+(?:\\(\\w+\\)\\s*)?)?(\\w+)\\s*(?:::?|\\{)");
+    static const QRegularExpression trainerBattle("\\btrainerbattle\\w*\\b.*?\\b(TRAINER_\\w+)");
+
+    QString currentLabel;
+    QTextStream in(&file);
+    while (!in.atEnd()) {
+        const QString line = in.readLine();
+        auto labelMatch = anyLabel.match(line);
+        if (labelMatch.hasMatch()) {
+            currentLabel = labelMatch.captured(1);
+            continue;
+        }
+        if (currentLabel.isEmpty() || battles.contains(currentLabel))
+            continue;
+        auto battleMatch = trainerBattle.match(line);
+        if (battleMatch.hasMatch())
+            battles.insert(currentLabel, battleMatch.captured(1));
+    }
+    return battles;
+}
+
+QString Project::findTrainerIdInScriptsFile(const QString &scriptsFilepath, const QString &scriptLabel) {
+    if (scriptLabel.isEmpty())
+        return QString();
+    return readTrainerBattles(scriptsFilepath).value(scriptLabel);
+}
+
+// Finds the trainer battled by an object's script. Looks in the map's own scripts file, then the
+// scripts file of the map named by the label's prefix (e.g. PM_CrossgateTown_EventScript_Heath),
+// then the shared script files in data/scripts/.
+QString Project::findTrainerIdForScript(const Map *map, const QString &scriptLabel) {
+    if (scriptLabel.isEmpty())
+        return QString();
+
+    if (map) {
+        QString id = findTrainerIdInScriptsFile(map->getScriptsFilepath(), scriptLabel);
+        if (!id.isEmpty())
+            return id;
+    }
+
+    const int prefixEnd = scriptLabel.indexOf("_EventScript_");
+    if (prefixEnd > 0) {
+        QDir mapDir(QDir::cleanPath(this->root + "/" + projectConfig.getFilePath(ProjectFilePath::data_map_folders) + "/" + scriptLabel.left(prefixEnd)));
+        for (const QString &name : {QStringLiteral("scripts.pory"), QStringLiteral("scripts.inc")}) {
+            if (mapDir.exists(name)) {
+                QString id = findTrainerIdInScriptsFile(mapDir.filePath(name), scriptLabel);
+                if (!id.isEmpty())
+                    return id;
+            }
+        }
+    }
+
+    if (!this->commonTrainerBattlesLoaded) {
+        for (const QString &path : getCommonEventScriptsFilepaths())
+            this->commonTrainerBattles.insert(readTrainerBattles(path));
+        this->commonTrainerBattlesLoaded = true;
+    }
+    return this->commonTrainerBattles.value(scriptLabel);
+}

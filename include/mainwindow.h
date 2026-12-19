@@ -26,6 +26,7 @@
 #include "projectsettingseditor.h"
 #include "gridsettings.h"
 #include "customscriptseditor.h"
+#include "trainerpartyeditor.h"
 #include "wildmonchart.h"
 #include "wildmonsearch.h"
 #include "updatepromoter.h"
@@ -59,6 +60,7 @@ public:
     MainWindow & operator = (const MainWindow &) = delete;
 
     void initialize();
+    void openTrainerPartyEditor(const QString &trainerId);
 
     Q_INVOKABLE void setPrimaryTileset(const QString &tileset);
     Q_INVOKABLE void setSecondaryTileset(const QString &tileset);
@@ -326,6 +328,7 @@ private:
     QPointer<ProjectSettingsEditor> projectSettingsEditor = nullptr;
     QPointer<GridSettingsDialog> gridSettingsDialog = nullptr;
     QPointer<CustomScriptsEditor> customScriptsEditor = nullptr;
+    QPointer<TrainerPartyEditor> trainerPartyEditor = nullptr;
 
     QPointer<FilterChildrenProxyModel> groupListProxyModel = nullptr;
     QPointer<MapGroupModel> mapGroupModel = nullptr;

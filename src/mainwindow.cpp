@@ -3191,6 +3191,17 @@ void MainWindow::on_spinBox_SelectedElevation_valueChanged(int elevation) {
         this->editor->movement_permissions_selector_item->select(ui->spinBox_SelectedCollision->value(), elevation);
 }
 
+void MainWindow::openTrainerPartyEditor(const QString &trainerId) {
+    if (!this->editor || !this->editor->project)
+        return;
+    if (!this->trainerPartyEditor) {
+        this->trainerPartyEditor = new TrainerPartyEditor(this->editor->project, trainerId, this);
+    } else if (!trainerId.isEmpty()) {
+        this->trainerPartyEditor->setTrainer(trainerId);
+    }
+    Util::show(this->trainerPartyEditor);
+}
+
 void MainWindow::on_actionRegion_Map_Editor_triggered() {
     if (!this->regionMapEditor) {
         if (!initRegionMapEditor()) {

@@ -327,6 +327,22 @@ void ObjectFrame::setup() {
     l_form_trainer->addRow("Trainer Type", this->combo_trainer_type);
     this->layout_contents->addLayout(l_form_trainer);
 
+    // trainer party (detected from the script's trainerbattle command)
+    this->widget_trainer = new QWidget(this);
+    QFormLayout *l_form_trainer_party = new QFormLayout(this->widget_trainer);
+    l_form_trainer_party->setContentsMargins(0, 0, 0, 0);
+    this->label_trainer_id = new QLabel(this->widget_trainer);
+    this->label_trainer_id->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    this->label_trainer_id->setToolTip(Util::toHtmlParagraph("The trainer battled by this object's script, found from its trainerbattle command."));
+    this->button_edit_team = new QPushButton("Edit Team...", this->widget_trainer);
+    this->button_edit_team->setToolTip(Util::toHtmlParagraph("Edit this trainer's settings and Pokémon team."));
+    QHBoxLayout *l_hbox_trainer = new QHBoxLayout();
+    l_hbox_trainer->setSpacing(6);
+    l_hbox_trainer->addWidget(this->label_trainer_id, 1);
+    l_hbox_trainer->addWidget(this->button_edit_team);
+    l_form_trainer_party->addRow("Trainer", l_hbox_trainer);
+    this->layout_contents->addWidget(this->widget_trainer);
+
     // sight radius / berry tree id
     QFormLayout *l_form_radius_treeid = new QFormLayout();
     this->combo_radius_treeid = new NoScrollComboBox(this);
@@ -386,6 +402,7 @@ void ObjectFrame::connectSignals(MainWindow *window) {
     connect(this->combo_script, &QComboBox::currentTextChanged, [this](const QString &text) {
         this->object->setScript(text);
         this->object->modify();
+        updateTrainerRow();
     });
 
     this->button_script->disconnect();
@@ -406,6 +423,14 @@ void ObjectFrame::connectSignals(MainWindow *window) {
     connect(this->combo_trainer_type, &QComboBox::currentTextChanged, [this](const QString &text) {
         this->object->setTrainerType(text);
         this->object->modify();
+        updateTrainerRow();
+    });
+
+    // trainer party
+    this->button_edit_team->disconnect();
+    connect(this->button_edit_team, &QPushButton::clicked, [this, window]() {
+        updateTrainerRow();
+        window->openTrainerPartyEditor(this->detectedTrainerId);
     });
 
     // sight berry
@@ -448,6 +473,27 @@ void ObjectFrame::initialize() {
 
     // sight berry
     this->combo_radius_treeid->setTextItem(this->object->getSightRadiusBerryTreeID());
+
+    // trainer party
+    updateTrainerRow();
+}
+
+void ObjectFrame::updateTrainerRow() {
+    const QString trainerType = this->object->getTrainerType();
+    const bool isTrainer = !trainerType.isEmpty() && trainerType != "0" && !trainerType.endsWith("_NONE");
+    this->widget_trainer->setVisible(isTrainer);
+    if (!isTrainer)
+        return;
+
+    Map *map = this->object->getMap();
+    this->detectedTrainerId = this->project ? this->project->findTrainerIdForScript(map, this->object->getScript()) : QString();
+    if (this->detectedTrainerId.isEmpty()) {
+        this->label_trainer_id->setText("<i>Not found in script</i>");
+        this->button_edit_team->setText("Choose Trainer...");
+    } else {
+        this->label_trainer_id->setText(this->detectedTrainerId);
+        this->button_edit_team->setText("Edit Team...");
+    }
 }
 
 void ObjectFrame::populate(Project *project) {

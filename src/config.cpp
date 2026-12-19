@@ -187,6 +187,12 @@ const QMap<ProjectFilePath, QPair<QString, QString>> ProjectConfig::defaultPaths
     {ProjectFilePath::initial_facing_table,             { "initial_facing_table",            "src/event_object_movement.c"}},
     {ProjectFilePath::wild_encounter,                   { "wild_encounter",                  "src/wild_encounter.c"}},
     {ProjectFilePath::pokemon_gfx,                      { "pokemon_gfx",                     "graphics/pokemon/"}},
+    {ProjectFilePath::data_trainer_parties,             { "data_trainer_parties",            "src/data/trainers.party"}},
+    {ProjectFilePath::constants_trainers,               { "constants_trainers",              "include/constants/trainers.h"}},
+    {ProjectFilePath::constants_moves,                  { "constants_moves",                 "include/constants/moves.h"}},
+    {ProjectFilePath::constants_abilities,              { "constants_abilities",             "include/constants/abilities.h"}},
+    {ProjectFilePath::constants_battle_ai,              { "constants_battle_ai",             "include/constants/battle_ai.h"}},
+    {ProjectFilePath::constants_pokeballs,              { "constants_pokeballs",             "include/constants/pokeball.h"}},
 };
 
 ProjectIdentifier reverseDefaultIdentifier(QString str) {
