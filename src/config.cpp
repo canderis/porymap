@@ -196,6 +196,7 @@ const QMap<ProjectFilePath, QPair<QString, QString>> ProjectConfig::defaultPaths
     {ProjectFilePath::data_species_info,                { "data_species_info",               "src/data/pokemon/species_info.h"}},
     {ProjectFilePath::data_level_up_learnsets,          { "data_level_up_learnsets",         "src/data/pokemon/level_up_learnsets"}},
     {ProjectFilePath::data_config_folder,               { "data_config_folder",              "include/config/"}},
+    {ProjectFilePath::data_trainer_graphics,            { "data_trainer_graphics",           "src/data/graphics/trainers.h"}},
 };
 
 ProjectIdentifier reverseDefaultIdentifier(QString str) {

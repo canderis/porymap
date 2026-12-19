@@ -305,6 +305,7 @@ enum ProjectFilePath {
     data_species_info,
     data_level_up_learnsets,
     data_config_folder,
+    data_trainer_graphics,
 };
 
 class ProjectConfig: public KeyValueConfigBase

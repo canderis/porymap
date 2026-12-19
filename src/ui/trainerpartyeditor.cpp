@@ -22,6 +22,49 @@
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QSpinBox>
+#include <QStyledItemDelegate>
+#include <QListView>
+#include <QAbstractItemView>
+#include <QCompleter>
+
+namespace {
+
+// Draws an icon next to each item in a dropdown, loaded from the item's text only when the row is painted.
+// (The Species list has ~1,500 entries, so icons must not all be loaded up front.)
+class IconItemDelegate : public QStyledItemDelegate {
+public:
+    IconItemDelegate(const std::function<QPixmap(const QString&)> &loader, const QSize &iconSize, QObject *parent)
+        : QStyledItemDelegate(parent), loader(loader), iconSize(iconSize) {}
+
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+        this->sizing = true; // Don't load icons just to measure rows
+        QSize size = QStyledItemDelegate::sizeHint(option, index);
+        this->sizing = false;
+        return QSize(size.width() + this->iconSize.width() + 6, qMax(size.height(), this->iconSize.height() + 4));
+    }
+
+protected:
+    void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override {
+        QStyledItemDelegate::initStyleOption(option, index);
+        if (this->sizing)
+            return;
+        const QPixmap pixmap = this->loader(index.data(Qt::DisplayRole).toString());
+        option->decorationSize = this->iconSize;
+        if (!pixmap.isNull()) {
+            option->icon = QIcon(pixmap);
+            option->features |= QStyleOptionViewItem::HasDecoration;
+        } else {
+            option->icon = QIcon();
+        }
+    }
+
+private:
+    std::function<QPixmap(const QString&)> loader;
+    QSize iconSize;
+    mutable bool sizing = false;
+};
+
+} // namespace
 
 static const int MaxPartySize = 6;
 static const int NumMoves = 4;
@@ -178,6 +221,13 @@ QWidget *TrainerPartyEditor::buildTrainerPanel() {
 
     auto group = new QGroupBox("Trainer", this);
     auto layout = new QVBoxLayout(group);
+
+    this->label_pic_preview = new QLabel(this);
+    this->label_pic_preview->setFixedSize(128, 128);
+    this->label_pic_preview->setAlignment(Qt::AlignCenter);
+    this->label_pic_preview->setToolTip("The selected trainer pic");
+    layout->addWidget(this->label_pic_preview, 0, Qt::AlignHCenter);
+
     auto form = new QFormLayout();
 
     this->edit_name = new QLineEdit(this);
@@ -190,6 +240,8 @@ QWidget *TrainerPartyEditor::buildTrainerPanel() {
     form->addRow("Name", this->edit_name);
     form->addRow("Class", this->combo_class);
     form->addRow("Pic", this->combo_pic);
+    addIcons(this->combo_pic, [this](const QString &pic) { return this->project->getTrainerPic(pic); }, QSize(48, 48));
+    connect(this->combo_pic, &QComboBox::currentTextChanged, this, &TrainerPartyEditor::updatePicPreview);
     form->addRow("Gender", this->combo_gender);
     form->addRow("Music", this->combo_music);
     form->addRow("Double Battle", this->combo_double);
@@ -293,6 +345,9 @@ QWidget *TrainerPartyEditor::buildPartyPanel() {
     auto monLayout = new QVBoxLayout(this->widget_mon);
     auto form = new QFormLayout();
     this->combo_species = makeCombo(this->project->speciesNames, false);
+    addIcons(this->combo_species, [this](const QString &species) {
+        return species.isEmpty() ? QPixmap() : this->project->getSpeciesIcon(species);
+    }, QSize(32, 32));
     this->edit_nickname = new QLineEdit(this);
     this->edit_nickname->setMaxLength(12);
     this->combo_mon_gender = makeCombo({"Random", "M", "F"}, false);
@@ -889,4 +944,42 @@ void TrainerPartyEditor::refreshDefaults() {
         }
     }
     this->loading = wasLoading;
+}
+
+
+/*
+ * Sprites in dropdowns
+ */
+
+void TrainerPartyEditor::addIcons(NoScrollComboBox *combo, const std::function<QPixmap(const QString&)> &loader, const QSize &listIconSize) {
+    combo->setItemDelegate(new IconItemDelegate(loader, listIconSize, combo));
+    if (auto listView = qobject_cast<QListView*>(combo->view()))
+        listView->setUniformItemSizes(true);
+    if (combo->completer() && combo->completer()->popup()) {
+        combo->completer()->popup()->setItemDelegate(new IconItemDelegate(loader, listIconSize, combo->completer()->popup()));
+        if (auto popupView = qobject_cast<QListView*>(combo->completer()->popup()))
+            popupView->setUniformItemSizes(true);
+    }
+
+    // Show the selected item's icon in the closed dropdown.
+    combo->setIconSize(QSize(32, 32));
+    connect(combo, &QComboBox::currentTextChanged, combo, [combo, loader](const QString &text) {
+        const int index = combo->findText(text);
+        if (index < 0)
+            return;
+        const QPixmap pixmap = loader(text);
+        if (!pixmap.isNull())
+            combo->setItemIcon(index, QIcon(pixmap));
+    });
+}
+
+void TrainerPartyEditor::updatePicPreview() {
+    const auto &data = this->project->trainerEditorData;
+    const QString pic = normalize(this->combo_pic->currentText(), "TRAINER_PIC_", data.trainerPics);
+    const QPixmap pixmap = this->project->getTrainerPic(pic);
+    if (pixmap.isNull()) {
+        this->label_pic_preview->clear();
+        return;
+    }
+    this->label_pic_preview->setPixmap(pixmap.scaled(this->label_pic_preview->size(), Qt::KeepAspectRatio, Qt::FastTransformation));
 }

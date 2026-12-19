@@ -6,6 +6,7 @@
 
 #include <QDialog>
 #include <QPointer>
+#include <functional>
 
 class Project;
 class NoScrollComboBox;
@@ -48,6 +49,7 @@ private:
     // Trainer widgets
     NoScrollComboBox *combo_trainer;
     QLabel *label_file;
+    QLabel *label_pic_preview;
     QLineEdit *edit_name;
     NoScrollComboBox *combo_class;
     NoScrollComboBox *combo_pic;
@@ -99,6 +101,8 @@ private:
     void selectMon(int index);
     void openInTextEditor();
     void refreshDefaults();
+    void updatePicPreview();
+    void addIcons(NoScrollComboBox *combo, const std::function<QPixmap(const QString&)> &loader, const QSize &listIconSize);
     void setDefaultStyle(NoScrollComboBox *combo, bool isDefault, const QString &defaultToolTip);
     QStringList speciesAbilities(const QString &species) const;
     QList<QPair<int, QString>> speciesLearnset(const QString &species) const;

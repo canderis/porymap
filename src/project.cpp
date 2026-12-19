@@ -3636,6 +3636,7 @@ void Project::loadTrainerEditorData(bool force) {
     data.balls = read(ProjectFilePath::constants_pokeballs, "\\bBALL_");
     data.aiFlagDescriptions = readAiFlagDescriptions();
     readSpeciesDefaults(data);
+    data.trainerPicPaths = readTrainerPicPaths();
 
     // Drop count/sentinel constants that aren't real choices.
     static const QRegularExpression sentinel("_(COUNT|NONE_?END|END|START|FIRST|LAST|ALL|MASK|SHIFT|BITS)$|^(MOVE|ABILITY)S_COUNT|^POKEBALL_COUNT$");
@@ -3914,4 +3915,60 @@ void Project::readSpeciesDefaults(TrainerEditorData &data) const {
     logInfo(QString("Read abilities for %1 species and learnsets for %2 species for the trainer party editor (learnsets from '%3')")
             .arg(data.speciesAbilities.size()).arg(data.speciesLearnsets.size())
             .arg(QDir(this->root).relativeFilePath(learnsetFile)));
+}
+
+// Maps each TRAINER_PIC_* to its front pic image, e.g. from src/data/graphics/trainers.h:
+//   const u32 gTrainerFrontPic_Youngster[] = INCGFX_U32("graphics/trainers/front_pics/youngster.png", ".4bpp.smol");
+//   [TRAINER_PIC_YOUNGSTER] = { .frontPic = TRAINER_FRONT_PIC(gTrainerFrontPic_Youngster, ...) },
+QHash<QString, QString> Project::readTrainerPicPaths() const {
+    QHash<QString, QString> paths;
+    const QString filepath = QDir::cleanPath(this->root + "/" + projectConfig.getFilePath(ProjectFilePath::data_trainer_graphics));
+    if (!QFileInfo::exists(filepath))
+        return paths;
+
+    static const QRegularExpression incbinRe("(gTrainerFrontPic_\\w+)\\s*\\[\\s*\\]\\s*=\\s*INC\\w*\\(\\s*\"([^\"]+)\"");
+    static const QRegularExpression picRe("\\[\\s*(TRAINER_PIC_\\w+)\\s*\\]");
+    static const QRegularExpression symbolRe("\\b(gTrainerFrontPic_\\w+)");
+
+    QHash<QString, QString> symbolToPath;
+    QString currentPic;
+    CConditionals cc;
+    for (const QString &line : cc.activeLines(filepath)) {
+        auto incbin = incbinRe.match(line);
+        if (incbin.hasMatch()) {
+            QString path = incbin.captured(2);
+            if (!path.endsWith(".png")) {
+                // e.g. "graphics/trainers/front_pics/youngster_front_pic.4bpp.lz" -> ".png"
+                int dot = path.indexOf('.', path.lastIndexOf('/'));
+                if (dot > 0) path = path.left(dot) + ".png";
+            }
+            symbolToPath.insert(incbin.captured(1), QDir::cleanPath(this->root + "/" + path));
+            continue;
+        }
+        auto pic = picRe.match(line);
+        if (pic.hasMatch())
+            currentPic = pic.captured(1);
+        if (!currentPic.isEmpty() && !paths.contains(currentPic)) {
+            auto symbol = symbolRe.match(line, pic.hasMatch() ? pic.capturedEnd() : 0);
+            if (symbol.hasMatch() && symbolToPath.contains(symbol.captured(1)))
+                paths.insert(currentPic, symbolToPath.value(symbol.captured(1)));
+        }
+    }
+    return paths;
+}
+
+QPixmap Project::getTrainerPic(const QString &trainerPic) {
+    const QString key = "trainerpic:" + trainerPic;
+    QPixmap pixmap;
+    if (QPixmapCache::find(key, &pixmap))
+        return pixmap;
+
+    QImage img(this->trainerEditorData.trainerPicPaths.value(trainerPic));
+    if (img.isNull())
+        return QPixmap();
+    if (img.colorCount() > 0)
+        img.setColor(0, qRgba(0, 0, 0, 0)); // Index 0 is the transparent colour
+    pixmap = QPixmap::fromImage(img);
+    QPixmapCache::insert(key, pixmap);
+    return pixmap;
 }

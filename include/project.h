@@ -65,6 +65,7 @@ public:
         QHash<QString, QStringList> speciesAbilities;                  // SPECIES_X -> {ability 1, ability 2, hidden}
         QHash<QString, QList<QPair<int, QString>>> speciesLearnsets;   // SPECIES_X -> level-up moves in order
         int randomAbilityMode = 1; // B_TRAINER_MON_RANDOM_ABILITY: 0 = first ability, 1 = random non-hidden, 2 = any
+        QHash<QString, QString> trainerPicPaths; // TRAINER_PIC_X -> absolute .png path
         QStringList moves;
         QStringList abilities;
         QStringList natures;
@@ -185,6 +186,8 @@ public:
     static QHash<QString, QString> readTrainerBattles(const QString &scriptsFilepath);
     QHash<QString, QString> readAiFlagDescriptions() const;
     void readSpeciesDefaults(TrainerEditorData &data) const;
+    QHash<QString, QString> readTrainerPicPaths() const;
+    QPixmap getTrainerPic(const QString &trainerPic);
     QString findTrainerIdForScript(const Map *map, const QString &scriptLabel);
 
     bool addNewMapsec(const QString &idName, const QString &displayName = QString());
