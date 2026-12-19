@@ -163,6 +163,12 @@ QPixmap EventFrame::spriteIcon(const QString &gfxName) const {
     return pixmap;
 }
 
+QPixmap EventFrame::itemIcon(const QString &item) const {
+    if (!this->project || item.isEmpty())
+        return QPixmap();
+    return this->project->getItemIcon(item);
+}
+
 void EventFrame::populate(Project *project) {
     this->populated = true;
     if (this->project && this->project != project) {
@@ -971,6 +977,7 @@ void HiddenItemFrame::setup() {
     this->combo_item->setToolTip(combo_item_toolTip);
     l_form_item->addRow("Item", this->combo_item);
     this->layout_contents->addLayout(l_form_item);
+    IconItemDelegate::install(this->combo_item, [this](const QString &item) { return itemIcon(item); }, QSize(24, 24));
 
     // flag combo
     QFormLayout *l_form_flag = new QFormLayout();
@@ -1013,6 +1020,7 @@ void HiddenItemFrame::connectSignals(MainWindow *window) {
 
     // item
     this->combo_item->disconnect();
+    IconItemDelegate::showCurrentIcon(this->combo_item, [this](const QString &item) { return itemIcon(item); });
     connect(this->combo_item, &QComboBox::currentTextChanged, [this](const QString &text) {
         this->hiddenItem->setItem(text);
         this->hiddenItem->modify();

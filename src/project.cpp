@@ -3986,3 +3986,135 @@ QPixmap Project::getTrainerPic(const QString &trainerPic) {
     QPixmapCache::insert(key, pixmap);
     return pixmap;
 }
+
+// Maps each ITEM_* to its bag icon and palette. pokeemerald-expansion keeps them in the item table:
+//   src/data/items.h:           [ITEM_SUPER_POTION] = { ... .iconPic = gItemIcon_Potion, .iconPalette = gItemIconPalette_SuperPotion, }
+//   src/data/graphics/items.h:  const u32 gItemIcon_Potion[] = INCGFX_U32("graphics/items/icons/potion.png", ".4bpp.smol");
+// pokeemerald has a separate table instead: src/data/item_icon_table.h: [ITEM_X] = {gItemIcon_X, gItemIconPalette_X},
+void Project::readItemIconPaths() {
+    this->itemIconPathsLoaded = true;
+    this->itemIconPaths.clear();
+
+    const QString graphicsPath = QDir::cleanPath(this->root + "/" + projectConfig.getFilePath(ProjectFilePath::data_item_graphics));
+    const QString itemsPath = QDir::cleanPath(this->root + "/" + projectConfig.getFilePath(ProjectFilePath::data_items));
+    const QString iconTablePath = QFileInfo(itemsPath).dir().filePath("item_icon_table.h");
+
+    static const QRegularExpression incbinRe("\\b(gItemIcon(?:Palette)?_\\w+)\\s*\\[\\s*\\]\\s*=\\s*INC\\w*\\(\\s*\"([^\"]+)\"");
+    QHash<QString, QString> symbolToPath;
+    CConditionals cc;
+    for (const QString &line : cc.activeLines(graphicsPath)) {
+        auto match = incbinRe.match(line);
+        if (!match.hasMatch())
+            continue;
+        const QString symbol = match.captured(1);
+        QString path = match.captured(2);
+        const QString wantedExtension = symbol.startsWith("gItemIconPalette_") ? ".pal" : ".png";
+        if (!path.endsWith(wantedExtension)) {
+            int dot = path.indexOf('.', path.lastIndexOf('/'));
+            if (dot > 0) path = path.left(dot) + wantedExtension;
+        }
+        symbolToPath.insert(symbol, QDir::cleanPath(this->root + "/" + path));
+    }
+
+    static const QRegularExpression itemRe("\\[\\s*(ITEM_\\w+)\\s*\\]");
+    static const QRegularExpression iconRe("\\b(gItemIcon_\\w+)");
+    static const QRegularExpression paletteRe("\\b(gItemIconPalette_\\w+)");
+    static const QRegularExpression pocketRe("\\.pocket\\s*=\\s*POCKET_TM_HM\\b");
+    QStringList tmHmItems;
+    for (const QString &path : {itemsPath, iconTablePath}) {
+        if (!QFileInfo::exists(path))
+            continue;
+        QString currentItem;
+        for (const QString &line : cc.activeLines(path)) {
+            auto item = itemRe.match(line);
+            if (item.hasMatch())
+                currentItem = item.captured(1);
+            if (currentItem.isEmpty())
+                continue;
+            const int from = item.hasMatch() ? item.capturedEnd() : 0;
+            if (pocketRe.match(line, from).hasMatch())
+                tmHmItems.append(currentItem);
+            auto &entry = this->itemIconPaths[currentItem];
+            auto icon = iconRe.match(line, from);
+            if (icon.hasMatch() && entry.first.isEmpty())
+                entry.first = symbolToPath.value(icon.captured(1));
+            auto palette = paletteRe.match(line, from);
+            if (palette.hasMatch() && entry.second.isEmpty())
+                entry.second = symbolToPath.value(palette.captured(1));
+        }
+    }
+
+    // pokeemerald-expansion draws TMs/HMs as a TM or HM disc coloured by the move's type
+    // (GetItemIconPic / GetItemIconPalette): gTypesInfo[move type].paletteTMHM.
+    if (!tmHmItems.isEmpty()) {
+        const QString dataDir = QFileInfo(itemsPath).dir().path();
+        static const QRegularExpression moveRe("\\[\\s*(MOVE_\\w+)\\s*\\]");
+        static const QRegularExpression typeRe("\\.type\\s*=\\s*(TYPE_\\w+)");
+        QHash<QString, QString> moveTypes;
+        QString current;
+        for (const QString &line : cc.activeLines(dataDir + "/moves_info.h")) {
+            auto move = moveRe.match(line);
+            if (move.hasMatch()) { current = move.captured(1); continue; }
+            auto type = typeRe.match(line);
+            if (type.hasMatch() && !current.isEmpty() && !moveTypes.contains(current))
+                moveTypes.insert(current, type.captured(1));
+        }
+        static const QRegularExpression typeEntryRe("\\[\\s*(TYPE_\\w+)\\s*\\]");
+        static const QRegularExpression tmPaletteRe("\\.paletteTMHM\\s*=\\s*(gItemIconPalette_\\w+)");
+        QHash<QString, QString> typePalettes;
+        for (const QString &line : cc.activeLines(dataDir + "/types_info.h")) {
+            auto type = typeEntryRe.match(line);
+            if (type.hasMatch()) { current = type.captured(1); continue; }
+            auto palette = tmPaletteRe.match(line);
+            if (palette.hasMatch() && !current.isEmpty())
+                typePalettes.insert(current, symbolToPath.value(palette.captured(1)));
+        }
+        const QString normalPalette = symbolToPath.value("gItemIconPalette_NormalTMHM");
+        for (const QString &item : tmHmItems) {
+            auto &entry = this->itemIconPaths[item];
+            if (!entry.first.isEmpty())
+                continue;
+            const bool isHm = item.startsWith("ITEM_HM");
+            entry.first = symbolToPath.value(isHm ? "gItemIcon_HM" : "gItemIcon_TM");
+            // ITEM_TM_TOXIC teaches MOVE_TOXIC
+            const QString move = "MOVE_" + item.mid(QString(isHm ? "ITEM_HM_" : "ITEM_TM_").length());
+            entry.second = typePalettes.value(moveTypes.value(move), normalPalette);
+        }
+    }
+
+    for (auto it = this->itemIconPaths.begin(); it != this->itemIconPaths.end();) {
+        if (it.value().first.isEmpty()) it = this->itemIconPaths.erase(it);
+        else it++;
+    }
+}
+
+QPixmap Project::getItemIcon(const QString &item) {
+    const QString key = "itemicon:" + item;
+    QPixmap pixmap;
+    if (QPixmapCache::find(key, &pixmap))
+        return pixmap;
+    if (!this->itemIconPathsLoaded)
+        readItemIconPaths();
+
+    const auto paths = this->itemIconPaths.value(item);
+    QImage img(paths.first);
+    if (img.isNull())
+        return QPixmap();
+    if (img.colorCount() > 0) {
+        // Many items share an icon image and differ only by palette (e.g. Potion and Super Potion)
+        if (!paths.second.isEmpty()) {
+            bool error = false;
+            QList<QRgb> palette = PaletteUtil::parse(paths.second, &error);
+            if (!error && !palette.isEmpty()) {
+                QVector<QRgb> colors = img.colorTable();
+                for (int i = 0; i < colors.size() && i < palette.size(); i++)
+                    colors[i] = palette.at(i);
+                img.setColorTable(colors);
+            }
+        }
+        img.setColor(0, qRgba(0, 0, 0, 0)); // Index 0 is the transparent colour
+    }
+    pixmap = QPixmap::fromImage(img);
+    QPixmapCache::insert(key, pixmap);
+    return pixmap;
+}

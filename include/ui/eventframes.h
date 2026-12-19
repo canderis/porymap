@@ -58,6 +58,7 @@ protected:
     bool connected = false;
     QPointer<Project> project;
     QPixmap spriteIcon(const QString &gfxName) const;
+    QPixmap itemIcon(const QString &item) const;
 
     void populateDropdown(NoScrollComboBox * combo, const QStringList &items);
     void populateScriptDropdown(NoScrollComboBox * combo, Project * project);

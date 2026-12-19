@@ -73,6 +73,9 @@ public:
     } trainerEditorData;
     QHash<QString, QString> commonTrainerBattles; // Script label -> trainer, from data/scripts/
     bool commonTrainerBattlesLoaded = false;
+    QHash<QString, QPair<QString, QString>> itemIconPaths; // ITEM_X -> {icon .png, palette .pal}
+    bool itemIconPathsLoaded = false;
+    void readItemIconPaths();
     QStringList globalScriptLabels;
     QMap<uint32_t, QString> encounterTypeToName;
     QMap<uint32_t, QString> terrainTypeToName;
@@ -188,6 +191,7 @@ public:
     void readSpeciesDefaults(TrainerEditorData &data) const;
     QHash<QString, QString> readTrainerPicPaths() const;
     QPixmap getTrainerPic(const QString &trainerPic);
+    QPixmap getItemIcon(const QString &item);
     QString findTrainerIdForScript(const Map *map, const QString &scriptLabel);
 
     bool addNewMapsec(const QString &idName, const QString &displayName = QString());
