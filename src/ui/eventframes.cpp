@@ -2,6 +2,7 @@
 #include "customattributesframe.h"
 #include "editcommands.h"
 #include "eventpixmapitem.h"
+#include "iconitemdelegate.h"
 
 #include <limits>
 using std::numeric_limits;
@@ -152,6 +153,16 @@ void EventFrame::initialize() {
     this->label_icon->setPixmap(this->event->getPixmap());
 }
 
+// Overworld sprite for an OBJ_EVENT_GFX_* name, shrunk to fit the Sprite dropdown's icons.
+QPixmap EventFrame::spriteIcon(const QString &gfxName) const {
+    if (!this->project || gfxName.isEmpty())
+        return QPixmap();
+    QPixmap pixmap = this->project->getEventPixmap(gfxName, 0, false);
+    if (pixmap.width() > 32 || pixmap.height() > 32)
+        pixmap = pixmap.scaled(32, 32, Qt::KeepAspectRatio, Qt::FastTransformation);
+    return pixmap;
+}
+
 void EventFrame::populate(Project *project) {
     this->populated = true;
     if (this->project && this->project != project) {
@@ -262,6 +273,7 @@ void ObjectFrame::setup() {
     this->combo_sprite->setToolTip(combo_sprite_toolTip);
     l_form_sprite->addRow("Sprite", this->combo_sprite);
     this->layout_contents->addLayout(l_form_sprite);
+    IconItemDelegate::install(this->combo_sprite, [this](const QString &gfx) { return spriteIcon(gfx); }, QSize(32, 32));
 
     // movement
     QFormLayout *l_form_movement = new QFormLayout();
@@ -369,6 +381,7 @@ void ObjectFrame::connectSignals(MainWindow *window) {
 
     // sprite update
     this->combo_sprite->disconnect();
+    IconItemDelegate::showCurrentIcon(this->combo_sprite, [this](const QString &gfx) { return spriteIcon(gfx); });
     connect(this->combo_sprite, &QComboBox::currentTextChanged, [this](const QString &text) {
         this->object->setGfx(text);
         this->object->getPixmapItem()->render(this->project);
@@ -536,6 +549,8 @@ void CloneObjectFrame::setup() {
     l_form_sprite->addRow("Sprite", this->combo_sprite);
     this->combo_sprite->setEnabled(false);
     this->layout_contents->addLayout(l_form_sprite);
+    IconItemDelegate::install(this->combo_sprite, [this](const QString &gfx) { return spriteIcon(gfx); }, QSize(32, 32));
+    IconItemDelegate::showCurrentIcon(this->combo_sprite, [this](const QString &gfx) { return spriteIcon(gfx); });
 
     // clone map id combo
     QFormLayout *l_form_dest_map = new QFormLayout();

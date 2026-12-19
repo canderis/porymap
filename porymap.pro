@@ -61,6 +61,7 @@ SOURCES += src/core/advancemapparser.cpp \
     src/core/parseutil.cpp \
     src/core/trainerparty.cpp \
     src/core/cconditionals.cpp \
+    src/ui/iconitemdelegate.cpp \
     src/core/tile.cpp \
     src/core/tileset.cpp \
     src/core/utility.cpp \
@@ -182,6 +183,7 @@ HEADERS  += include/core/advancemapparser.h \
     include/core/parseutil.h \
     include/core/trainerparty.h \
     include/core/cconditionals.h \
+    include/ui/iconitemdelegate.h \
     include/core/tile.h \
     include/core/tileset.h \
     include/core/utility.h \
