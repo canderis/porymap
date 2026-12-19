@@ -3633,6 +3633,7 @@ void Project::loadTrainerEditorData(bool force) {
     data.abilities = read(ProjectFilePath::constants_abilities, "\\bABILITY_");
     data.natures = read(ProjectFilePath::constants_pokemon, "\\bNATURE_");
     data.balls = read(ProjectFilePath::constants_pokeballs, "\\bBALL_");
+    data.aiFlagDescriptions = readAiFlagDescriptions();
 
     // Drop count/sentinel constants that aren't real choices.
     static const QRegularExpression sentinel("_(COUNT|NONE_?END|END|START|FIRST|LAST|ALL|MASK|SHIFT|BITS)$|^(MOVE|ABILITY)S_COUNT|^POKEBALL_COUNT$");
@@ -3731,4 +3732,64 @@ QString Project::findTrainerIdForScript(const Map *map, const QString &scriptLab
         this->commonTrainerBattlesLoaded = true;
     }
     return this->commonTrainerBattles.value(scriptLabel);
+}
+
+// Builds tooltips for the AI flags from the comments in battle_ai.h, e.g.
+//   #define AI_FLAG_TRY_TO_FAINT  AI_FLAG(1)  // AI will prioritize KOing the player's mon if able.
+// Flags defined as a combination of other flags list what they include. The most recent standalone
+// comment line (e.g. "// New, Trainer Handicap Flags") is shown as the flag's category.
+QHash<QString, QString> Project::readAiFlagDescriptions() const {
+    QHash<QString, QString> descriptions;
+    const QString filepath = QDir::cleanPath(this->root + "/" + projectConfig.getFilePath(ProjectFilePath::constants_battle_ai));
+    QFile file(filepath);
+    if (!file.open(QIODevice::ReadOnly))
+        return descriptions;
+
+    static const QRegularExpression defineRe("^\\s*#define\\s+(AI_FLAG_\\w+)\\s+(.*?)\\s*(?://\\s*(.*))?$");
+    static const QRegularExpression sectionRe("^\\s*//\\s*(.+)$");
+    static const QRegularExpression flagNameRe("\\bAI_FLAG_\\w+");
+
+    QString section;
+    bool prevLineWasComment = false;
+    QTextStream in(&file);
+    while (!in.atEnd()) {
+        const QString line = in.readLine();
+        if (line.trimmed().isEmpty()) {
+            prevLineWasComment = false;
+            continue;
+        }
+        auto sectionMatch = sectionRe.match(line);
+        if (sectionMatch.hasMatch()) {
+            // Consecutive comment lines form one category description.
+            QString text = sectionMatch.captured(1).trimmed();
+            if (text.startsWith("New, "))
+                text.remove(0, 5);
+            section = prevLineWasComment ? section + " " + text : text;
+            prevLineWasComment = true;
+            continue;
+        }
+        prevLineWasComment = false;
+        auto match = defineRe.match(line);
+        if (!match.hasMatch())
+            continue;
+
+        const QString name = match.captured(1);
+        const QString value = match.captured(2);
+        QString description = match.captured(3).trimmed().toHtmlEscaped();
+        if (description.isEmpty() && value.contains('|')) {
+            QStringList parts;
+            auto it = flagNameRe.globalMatch(value);
+            while (it.hasNext())
+                parts.append(it.next().captured(0));
+            description = QString("Shorthand that enables all of: %1.").arg(parts.join(", "));
+        }
+        if (description.isEmpty())
+            description = QString("<i>No description in %1.</i>").arg(projectConfig.getFilePath(ProjectFilePath::constants_battle_ai));
+
+        QString html = QString("<b>%1</b><br>%2").arg(name).arg(description);
+        if (!section.isEmpty())
+            html += QString("<br><br><i>%1</i>").arg(section.toHtmlEscaped());
+        descriptions.insert(name, Util::toHtmlParagraph(html));
+    }
+    return descriptions;
 }

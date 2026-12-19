@@ -3,6 +3,8 @@
 #include "editor.h"
 #include "noscrollcombobox.h"
 #include "log.h"
+#include "utility.h"
+#include "config.h"
 
 #include <QBoxLayout>
 #include <QCheckBox>
@@ -425,6 +427,9 @@ void TrainerPartyEditor::loadTrainerUi() {
         auto item = new QListWidgetItem(flag, this->list_ai);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(checked.contains(flag) ? Qt::Checked : Qt::Unchecked);
+        item->setToolTip(data.aiFlagDescriptions.value(flag, Util::toHtmlParagraph(QString("<b>%1</b><br><i>Not defined in %2.</i>")
+                                                                                   .arg(flag.toHtmlEscaped())
+                                                                                   .arg(projectConfig.getFilePath(ProjectFilePath::constants_battle_ai)))));
     }
 
     QStringList otherLines;

@@ -60,6 +60,7 @@ public:
         QStringList trainerPics;
         QStringList encounterMusic;
         QStringList aiFlags;
+        QHash<QString, QString> aiFlagDescriptions; // Flag -> HTML tooltip
         QStringList moves;
         QStringList abilities;
         QStringList natures;
@@ -178,6 +179,7 @@ public:
     bool saveTrainerPartyFile(TrainerPartyFile &file, QString *error = nullptr);
     static QString findTrainerIdInScriptsFile(const QString &scriptsFilepath, const QString &scriptLabel);
     static QHash<QString, QString> readTrainerBattles(const QString &scriptsFilepath);
+    QHash<QString, QString> readAiFlagDescriptions() const;
     QString findTrainerIdForScript(const Map *map, const QString &scriptLabel);
 
     bool addNewMapsec(const QString &idName, const QString &displayName = QString());
