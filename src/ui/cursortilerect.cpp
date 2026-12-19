@@ -12,6 +12,12 @@ CursorTileRect::CursorTileRect(const QSize &tileSize, const QRgb &color, QGraphi
 
 // Size of the cursor may be explicitly enforced depending on settings.
 QSize CursorTileRect::size() const {
+    // While dragging out a rectangle, the cursor covers the whole rectangle.
+    if (m_rectangleAnchored) {
+        return QSize(m_tileSize.width() * (qAbs(m_rectangleEndCoord.x() - m_anchorCoord.x()) + 1),
+                     m_tileSize.height() * (qAbs(m_rectangleEndCoord.y() - m_anchorCoord.y()) + 1));
+    }
+
     if (m_singleTileMode)
         return m_tileSize;
 
@@ -40,6 +46,22 @@ void CursorTileRect::stopRightClickSelectionAnchor() {
     m_rightClickSelectionAnchored = false;
 }
 
+void CursorTileRect::initRectangleAnchor(int coordX, int coordY) {
+    prepareGeometryChange();
+    m_anchorCoord = QPoint(coordX, coordY);
+    m_rectangleEndCoord = m_anchorCoord;
+    m_rectangleAnchored = true;
+}
+
+void CursorTileRect::stopRectangleAnchor() {
+    if (!m_rectangleAnchored)
+        return;
+    prepareGeometryChange();
+    m_rectangleAnchored = false;
+    // Return the cursor to the tile under the mouse.
+    updateLocation(m_rectangleEndCoord.x(), m_rectangleEndCoord.y());
+}
+
 void CursorTileRect::updateSelectionSize(const QSize &size) {
     m_selectionSize = size.expandedTo(QSize(1,1)); // Enforce minimum of 1x1 cell
     prepareGeometryChange();
@@ -51,7 +73,12 @@ bool CursorTileRect::smartPathInEffect() const {
 }
 
 void CursorTileRect::updateLocation(int coordX, int coordY) {
-    if (!m_singleTileMode) {
+    if (m_rectangleAnchored) {
+        prepareGeometryChange();
+        m_rectangleEndCoord = QPoint(coordX, coordY);
+        coordX = qMin(coordX, m_anchorCoord.x());
+        coordY = qMin(coordY, m_anchorCoord.y());
+    } else if (!m_singleTileMode) {
         if (m_rightClickSelectionAnchored) {
             coordX = qMin(coordX, m_anchorCoord.x());
             coordY = qMin(coordY, m_anchorCoord.y());

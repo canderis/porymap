@@ -170,6 +170,7 @@ void Editor::setEditMode(EditMode editMode) {
 
     this->editGroup.setActiveStack(editStack);
     this->ui->toolButton_Fill->setEnabled(editingLayout);
+    this->ui->toolButton_Rectangle->setEnabled(editingLayout);
     this->ui->toolButton_Dropper->setEnabled(editingLayout);
     this->ui->pushButton_ChangeDimensions->setEnabled(editingLayout);
     this->ui->checkBox_smartPaths->setEnabled(editingLayout);
@@ -227,6 +228,7 @@ void Editor::setEditAction(EditAction editAction) {
             {EditAction::Fill,   QCursor(QPixmap(":/icons/fill_color_cursor.ico"), 10, 10)},
             {EditAction::Pick,   QCursor(QPixmap(":/icons/pipette_cursor.ico"), 10, 10)},
             {EditAction::Shift,  QCursor(QPixmap(":/icons/shift_cursor.ico"), 10, 10)},
+            {EditAction::Rectangle, QCursor(Qt::CrossCursor)},
         };
 
         // Paint tools don't apply on the Connections tab, so don't show the cursor.
@@ -1386,12 +1388,23 @@ bool Editor::canPaintMetatiles() const {
 }
 
 void Editor::onMapStartPaint(QGraphicsSceneMouseEvent *event, LayoutPixmapItem *) {
+    QPoint pos = Metatile::coordFromPixmapCoord(event->pos());
+
+    // The rectangle tool previews its area on both the Metatiles and Collision tabs.
+    if (this->mapEditAction == EditAction::Rectangle
+     && (this->editMode == EditMode::Metatiles || this->editMode == EditMode::Collision)
+     && !(event->buttons() & Qt::RightButton)) {
+        this->cursorMapTileRect->initRectangleAnchor(pos.x(), pos.y());
+        return;
+    }
+
     if (!canPaintMetatiles()) {
         return;
     }
 
-    QPoint pos = Metatile::coordFromPixmapCoord(event->pos());
-    if (event->buttons() & Qt::RightButton && (this->mapEditAction == EditAction::Paint || this->mapEditAction == EditAction::Fill)) {
+    if (event->buttons() & Qt::RightButton && (this->mapEditAction == EditAction::Paint
+                                            || this->mapEditAction == EditAction::Fill
+                                            || this->mapEditAction == EditAction::Rectangle)) {
         this->cursorMapTileRect->initRightClickSelectionAnchor(pos.x(), pos.y());
     } else {
         this->cursorMapTileRect->initAnchor(pos.x(), pos.y());
@@ -1399,6 +1412,7 @@ void Editor::onMapStartPaint(QGraphicsSceneMouseEvent *event, LayoutPixmapItem *
 }
 
 void Editor::onMapEndPaint(QGraphicsSceneMouseEvent *, LayoutPixmapItem *) {
+    this->cursorMapTileRect->stopRectangleAnchor();
     if (!canPaintMetatiles()) {
         return;
     }
@@ -1484,6 +1498,18 @@ void Editor::mouseEvent_map(QGraphicsSceneMouseEvent *event, LayoutPixmapItem *i
                 item->magicFill(event);
             } else {
                 item->floodFill(event);
+            }
+            setStatusFromMapPos(pos);
+        } else if (editAction == EditAction::Rectangle) {
+            if (event->buttons() & Qt::RightButton) {
+                if (this->editMode == EditMode::Metatiles) {
+                    item->updateMetatileSelection(event);
+                } else {
+                    item->pick(event);
+                }
+            } else if (event->button() != Qt::RightButton) {
+                // Ignore the release of a right-click selection
+                item->rectangle(event);
             }
             setStatusFromMapPos(pos);
         } else if (editAction == EditAction::Pick) {
@@ -1677,6 +1703,8 @@ void Editor::displayMapMovementPermissions() {
     collision_item = new CollisionPixmapItem(this->layout, ui->spinBox_SelectedCollision, ui->spinBox_SelectedElevation,
                                              this->metatile_selector_item, this->settings, &this->collisionOpacity);
     connect(collision_item, &CollisionPixmapItem::mouseEvent, this, &Editor::mouseEvent_map);
+    connect(collision_item, &CollisionPixmapItem::startPaint, this, &Editor::onMapStartPaint);
+    connect(collision_item, &CollisionPixmapItem::endPaint, this, &Editor::onMapEndPaint);
     connect(collision_item, &CollisionPixmapItem::hoverEntered, this, &Editor::onMapHoverEntered);
     connect(collision_item, &CollisionPixmapItem::hoverChanged, this, &Editor::onMapHoverChanged);
     connect(collision_item, &CollisionPixmapItem::hoverCleared, this, &Editor::onMapHoverCleared);

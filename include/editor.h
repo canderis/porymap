@@ -159,7 +159,7 @@ public:
     QPointer<ConnectionPixmapItem> selected_connection_item = nullptr;
     QPointer<MapConnection> connection_to_select = nullptr;
 
-    enum class EditAction { None, Paint, Select, Fill, Shift, Pick, Move };
+    enum class EditAction { None, Paint, Select, Fill, Shift, Pick, Move, Rectangle };
     void setEditAction(EditAction editAction);
     EditAction getEditAction() const;
     EditAction getMapEditAction() const { return this->mapEditAction; }

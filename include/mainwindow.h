@@ -231,6 +231,7 @@ private slots:
     void on_actionPencil_triggered();
     void on_actionPointer_triggered();
     void on_actionFlood_Fill_triggered();
+    void on_actionRectangle_triggered();
     void on_actionEyedropper_triggered();
     void on_actionMove_triggered();
     void on_actionMap_Shift_triggered();
@@ -243,6 +244,7 @@ private slots:
     void on_toolButton_Paint_clicked();
     void on_toolButton_Select_clicked();
     void on_toolButton_Fill_clicked();
+    void on_toolButton_Rectangle_clicked();
     void on_toolButton_Dropper_clicked();
     void on_toolButton_Move_clicked();
     void on_toolButton_Shift_clicked();

@@ -240,6 +240,7 @@ bool MapImageExporter::currentHistoryAppliesToFrame(QUndoStack *historyStack) {
         case CommandId::ID_PaintMetatile:
         case CommandId::ID_BucketFillMetatile:
         case CommandId::ID_MagicFillMetatile:
+        case CommandId::ID_RectangleFillMetatile:
         case CommandId::ID_ShiftMetatiles:
         case CommandId::ID_ResizeLayout:
         case CommandId::ID_ScriptEditLayout:
@@ -247,6 +248,7 @@ bool MapImageExporter::currentHistoryAppliesToFrame(QUndoStack *historyStack) {
         case CommandId::ID_PaintCollision:
         case CommandId::ID_BucketFillCollision:
         case CommandId::ID_MagicFillCollision:
+        case CommandId::ID_RectangleFillCollision:
             return m_settings.showCollision;
         case CommandId::ID_PaintBorder:
             return m_settings.showBorder;

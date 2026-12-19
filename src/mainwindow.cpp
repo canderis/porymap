@@ -2683,6 +2683,7 @@ void MainWindow::on_horizontalSlider_CollisionTransparency_valueChanged(int valu
 void MainWindow::on_actionPencil_triggered()     { on_toolButton_Paint_clicked(); }
 void MainWindow::on_actionPointer_triggered()    { on_toolButton_Select_clicked(); }
 void MainWindow::on_actionFlood_Fill_triggered() { on_toolButton_Fill_clicked(); }
+void MainWindow::on_actionRectangle_triggered()  { on_toolButton_Rectangle_clicked(); }
 void MainWindow::on_actionEyedropper_triggered() { on_toolButton_Dropper_clicked(); }
 void MainWindow::on_actionMove_triggered()       { on_toolButton_Move_clicked(); }
 void MainWindow::on_actionMap_Shift_triggered()  { on_toolButton_Shift_clicked(); }
@@ -2690,6 +2691,7 @@ void MainWindow::on_actionMap_Shift_triggered()  { on_toolButton_Shift_clicked()
 void MainWindow::on_toolButton_Paint_clicked()   { editor->setEditAction(Editor::EditAction::Paint); }
 void MainWindow::on_toolButton_Select_clicked()  { editor->setEditAction(Editor::EditAction::Select); }
 void MainWindow::on_toolButton_Fill_clicked()    { editor->setEditAction(Editor::EditAction::Fill); }
+void MainWindow::on_toolButton_Rectangle_clicked() { editor->setEditAction(Editor::EditAction::Rectangle); }
 void MainWindow::on_toolButton_Dropper_clicked() { editor->setEditAction(Editor::EditAction::Pick); }
 void MainWindow::on_toolButton_Move_clicked()    { editor->setEditAction(Editor::EditAction::Move); }
 void MainWindow::on_toolButton_Shift_clicked()   { editor->setEditAction(Editor::EditAction::Shift); }
@@ -2698,6 +2700,7 @@ void MainWindow::setEditActionUi(Editor::EditAction editAction) {
     ui->toolButton_Paint->setChecked(editAction == Editor::EditAction::Paint);
     ui->toolButton_Select->setChecked(editAction == Editor::EditAction::Select);
     ui->toolButton_Fill->setChecked(editAction == Editor::EditAction::Fill);
+    ui->toolButton_Rectangle->setChecked(editAction == Editor::EditAction::Rectangle);
     ui->toolButton_Dropper->setChecked(editAction == Editor::EditAction::Pick);
     ui->toolButton_Move->setChecked(editAction == Editor::EditAction::Move);
     ui->toolButton_Shift->setChecked(editAction == Editor::EditAction::Shift);

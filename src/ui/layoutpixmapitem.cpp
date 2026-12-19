@@ -144,6 +144,57 @@ void LayoutPixmapItem::paintNormal(int x, int y, bool fromScriptCall) {
     }
 }
 
+// Rectangle tool: click and drag to define a rectangle, which is filled on release.
+void LayoutPixmapItem::rectangle(QGraphicsSceneMouseEvent *event) {
+    if (!layout)
+        return;
+
+    QPoint pos = Metatile::coordFromPixmapCoord(event->pos());
+    if (event->type() == QEvent::GraphicsSceneMousePress) {
+        this->rectangle_origin = pos;
+    } else if (event->type() == QEvent::GraphicsSceneMouseRelease) {
+        rectangleFill(QRect(this->rectangle_origin, pos).normalized());
+        actionId_++;
+    }
+}
+
+// Fills the given area (in metatile coordinates) with the current metatile selection,
+// tiling the selection from the top-left corner of the area.
+void LayoutPixmapItem::rectangleFill(const QRect &area, bool fromScriptCall) {
+    QRect bounds = area.intersected(QRect(0, 0, this->layout->getWidth(), this->layout->getHeight()));
+    if (bounds.isEmpty())
+        return;
+
+    MetatileSelection selection = this->metatileSelector->getMetatileSelection();
+    int selectionWidth = qMax(1, selection.dimensions.width());
+    int selectionHeight = qMax(1, selection.dimensions.height());
+    bool setCollision = selection.hasCollision && selection.collisionItems.length() == selection.metatileItems.length();
+
+    Blockdata oldMetatiles = !fromScriptCall ? this->layout->blockdata : Blockdata();
+
+    for (int y = bounds.top(); y <= bounds.bottom(); y++)
+    for (int x = bounds.left(); x <= bounds.right(); x++) {
+        Block block;
+        if (!this->layout->getBlock(x, y, &block))
+            continue;
+        int index = ((y - area.top()) % selectionHeight) * selectionWidth + ((x - area.left()) % selectionWidth);
+        MetatileSelectionItem item = selection.metatileItems.value(index);
+        if (!item.enabled)
+            continue;
+        block.setMetatileId(item.metatileId);
+        if (setCollision) {
+            CollisionSelectionItem collisionItem = selection.collisionItems.value(index);
+            block.setCollision(collisionItem.collision);
+            block.setElevation(collisionItem.elevation);
+        }
+        this->layout->setBlock(x, y, block, !fromScriptCall);
+    }
+
+    if (!fromScriptCall && this->layout->blockdata != oldMetatiles) {
+        this->layout->editHistory.push(new RectangleFillMetatile(this->layout, oldMetatiles, this->layout->blockdata, actionId_));
+    }
+}
+
 // These are tile offsets from the top-left tile in the 3x3 smart path selection.
 // Each entry is for one possibility from the marching squares value for a tile.
 // (Marching Squares: https://en.wikipedia.org/wiki/Marching_squares)

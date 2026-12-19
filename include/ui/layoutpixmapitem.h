@@ -51,6 +51,7 @@ public:
     LayoutPixmapItem::Axis lockedAxis;
 
     QPoint selection_origin;
+    QPoint rectangle_origin;
     QList<QPoint> selection;
 
     virtual void paint(QGraphicsSceneMouseEvent*);
@@ -76,6 +77,9 @@ public:
     void floodFillSmartPath(int initialX, int initialY, bool fromScriptCall = false);
 
     static bool isSmartPathSize(const QSize &size) { return size.width() == smartPathWidth && size.height() == smartPathHeight; }
+
+    virtual void rectangle(QGraphicsSceneMouseEvent*);
+    virtual void rectangleFill(const QRect &area, bool fromScriptCall = false);
 
     virtual void pick(QGraphicsSceneMouseEvent*);
     virtual void select(QGraphicsSceneMouseEvent*);

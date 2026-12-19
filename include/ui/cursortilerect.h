@@ -35,6 +35,8 @@ public:
     void stopAnchor();
     void initRightClickSelectionAnchor(int coordX, int coordY);
     void stopRightClickSelectionAnchor();
+    void initRectangleAnchor(int coordX, int coordY);
+    void stopRectangleAnchor();
 
     void setSmartPathMode(bool enable) { m_smartPathMode = enable; }
     bool getSmartPathMode() const { return m_smartPathMode; }
@@ -54,6 +56,8 @@ private:
 
     bool m_anchored = false;
     bool m_rightClickSelectionAnchored = false;
+    bool m_rectangleAnchored = false;
+    QPoint m_rectangleEndCoord;
     bool m_smartPathMode = false;
     bool m_singleTileMode = false;
 

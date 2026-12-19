@@ -27,6 +27,7 @@ public:
     virtual void floodFill(QGraphicsSceneMouseEvent*) override;
     virtual void magicFill(QGraphicsSceneMouseEvent*) override;
     virtual void pick(QGraphicsSceneMouseEvent*) override;
+    virtual void rectangleFill(const QRect &area, bool fromScriptCall = false) override;
     void draw(bool ignoreCache = false) override;
 
 private:

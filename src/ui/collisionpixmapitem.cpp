@@ -40,6 +40,30 @@ void CollisionPixmapItem::paint(QGraphicsSceneMouseEvent *event) {
     }
 }
 
+void CollisionPixmapItem::rectangleFill(const QRect &area, bool fromScriptCall) {
+    QRect bounds = area.intersected(QRect(0, 0, this->layout->getWidth(), this->layout->getHeight()));
+    if (bounds.isEmpty())
+        return;
+
+    Blockdata oldCollision = this->layout->blockdata;
+    uint16_t collision = this->selectedCollision->value();
+    uint16_t elevation = this->selectedElevation->value();
+
+    for (int y = bounds.top(); y <= bounds.bottom(); y++)
+    for (int x = bounds.left(); x <= bounds.right(); x++) {
+        Block block;
+        if (this->layout->getBlock(x, y, &block)) {
+            block.setCollision(collision);
+            block.setElevation(elevation);
+            this->layout->setBlock(x, y, block, !fromScriptCall);
+        }
+    }
+
+    if (!fromScriptCall && this->layout->blockdata != oldCollision) {
+        this->layout->editHistory.push(new RectangleFillCollision(this->layout, oldCollision, this->layout->blockdata));
+    }
+}
+
 void CollisionPixmapItem::floodFill(QGraphicsSceneMouseEvent *event) {
     if (event->type() == QEvent::GraphicsSceneMouseRelease) {
         this->actionId_++;

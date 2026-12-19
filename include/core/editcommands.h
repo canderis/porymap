@@ -39,6 +39,8 @@ enum CommandId {
     ID_MapConnectionChangeMap,
     ID_MapConnectionAdd,
     ID_MapConnectionRemove,
+    ID_RectangleFillMetatile,
+    ID_RectangleFillCollision,
 };
 
 #define IDMask_EventType_Object  (1 << 8)
@@ -180,6 +182,39 @@ public:
 
     bool mergeWith(const QUndoCommand *) override { return false; }
     int id() const override { return CommandId::ID_MagicFillCollision; }
+};
+
+
+
+/// Implements a command to commit rectangle fill metatile actions
+/// with the rectangle tool onto the map.
+class RectangleFillMetatile : public PaintMetatile {
+public:
+    RectangleFillMetatile(Layout *layout,
+        const Blockdata &oldMetatiles, const Blockdata &newMetatiles,
+        unsigned actionId, QUndoCommand *parent = nullptr)
+      : PaintMetatile(layout, oldMetatiles, newMetatiles, actionId, parent) {
+        setText("Rectangle Fill Metatiles");
+    }
+
+    bool mergeWith(const QUndoCommand *) override { return false; }
+    int id() const override { return CommandId::ID_RectangleFillMetatile; }
+};
+
+
+
+/// Implements a command to commit rectangle fill collision actions.
+class RectangleFillCollision : public PaintCollision {
+public:
+    RectangleFillCollision(Layout *layout,
+        const Blockdata &oldCollision, const Blockdata &newCollision,
+        QUndoCommand *parent = nullptr)
+      : PaintCollision(layout, oldCollision, newCollision, -1, parent) {
+        setText("Rectangle Fill Collision");
+    }
+
+    bool mergeWith(const QUndoCommand *) override { return false; }
+    int id() const override { return CommandId::ID_RectangleFillCollision; }
 };
 
 

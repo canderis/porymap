@@ -477,6 +477,23 @@
                        </widget>
                       </item>
                       <item>
+                       <widget class="QToolButton" name="toolButton_Rectangle">
+                        <property name="toolTip">
+                         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Rectangle&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Click and drag&lt;/span&gt; to fill a rectangle with the selected metatiles or collision attributes. A multi-tile selection is tiled across the rectangle.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+                        </property>
+                        <property name="text">
+                         <string>Rectangle</string>
+                        </property>
+                        <property name="icon">
+                         <iconset resource="../resources/images.qrc">
+                          <normaloff>:/icons/rectangle.ico</normaloff>:/icons/rectangle.ico</iconset>
+                        </property>
+                        <property name="checkable">
+                         <bool>true</bool>
+                        </property>
+                       </widget>
+                      </item>
+                      <item>
                        <widget class="QToolButton" name="toolButton_Dropper">
                         <property name="toolTip">
                          <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Eyedropper&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Click&lt;/span&gt; to select a metatile or collision attribute.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
@@ -2899,6 +2916,7 @@
     <addaction name="actionPencil"/>
     <addaction name="actionPointer"/>
     <addaction name="actionFlood_Fill"/>
+    <addaction name="actionRectangle"/>
     <addaction name="actionEyedropper"/>
     <addaction name="actionMove"/>
     <addaction name="actionMap_Shift"/>
@@ -3028,6 +3046,14 @@
    </property>
    <property name="shortcut">
     <string>B</string>
+   </property>
+  </action>
+  <action name="actionRectangle">
+   <property name="text">
+    <string>Rectangle</string>
+   </property>
+   <property name="shortcut">
+    <string>R</string>
    </property>
   </action>
   <action name="actionEyedropper">
