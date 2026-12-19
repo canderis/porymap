@@ -454,8 +454,7 @@ void ObjectFrame::connectSignals(MainWindow *window) {
             return;
         }
         // No trainerbattle in this object's script yet: create the trainer and its script.
-        // The dialog runs its own event loop, during which this frame can be repopulated and this slot disconnected
-        // (destroying the lambda's captures), so copy what's needed onto the stack and re-check the frame afterwards.
+        // The dialog runs its own event loop, so re-check that this frame and window still exist afterwards.
         QPointer<ObjectFrame> self(this);
         QPointer<MainWindow> mainWindow(window);
         ObjectEvent *object = this->object;
